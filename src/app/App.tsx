@@ -50,6 +50,7 @@ import {
   saveHistory,
 } from "../storage/history";
 import type { ReportFormat } from "../engine/reporting/export";
+import { AlignmentOverview } from "../features/comparison/AlignmentOverview";
 const Viewer = lazy(() =>
     import("../features/document-viewer/Viewer").then((m) => ({
       default: m.Viewer,
@@ -106,7 +107,8 @@ const modes: {
     id: "standard",
     title: "Standard Comparison",
     label: "RECOMMENDED",
-    description: "Structure, matched pages, visual & native text differences.",
+    description:
+      "Document-wide content alignment, local OCR as needed & visual evidence.",
     icon: Files,
   },
   {
@@ -143,6 +145,8 @@ export function App() {
     [records, setRecords] = useState<ComparisonResult[]>([]),
     [message, setMessage] = useState(""),
     [initialPair, setInitialPair] = useState(0),
+    [initialAlignment, setInitialAlignment] = useState<string | undefined>(),
+    [initialView, setInitialView] = useState<"logical" | "pages">("logical"),
     [reportFormat, setReportFormat] = useState<ReportFormat>("json"),
     [selectedOnly, setSelectedOnly] = useState(false),
     [exporting, setExporting] = useState(false),
@@ -343,7 +347,11 @@ export function App() {
               {id === "new" && <span className="keycap">N</span>}
               {id === "requirements" && result && (
                 <span className="nav-count">
-                  {result.findings.filter((f) => f.type !== "UNCHANGED").length}
+                  {
+                    result.findings.filter(
+                      (f) => (f.contentChange ?? f.type) !== "UNCHANGED",
+                    ).length
+                  }
                 </span>
               )}
             </button>
@@ -543,7 +551,7 @@ export function App() {
                     </button>
                   ))}
                 </div>
-                {settings.mode === "deep" && (
+                {settings.mode !== "quick" && (
                   <div className="ocr-options">
                     <label className="inline">
                       OCR engine
@@ -583,6 +591,26 @@ export function App() {
                   </div>
                 )}
                 <div className="comparison-actions">
+                  <label>
+                    Compare by{" "}
+                    <select
+                      aria-label="Comparison basis"
+                      value={settings.comparisonBasis ?? "logical"}
+                      onChange={(e) =>
+                        setSettings({
+                          ...settings,
+                          comparisonBasis: e.target.value as
+                            | "logical"
+                            | "visual",
+                        })
+                      }
+                    >
+                      <option value="logical">
+                        Logical content (pagination independent)
+                      </option>
+                      <option value="visual">Visual / layout</option>
+                    </select>
+                  </label>
                   <span className="small muted inline">
                     <ShieldCheck size={15} />
                     Identical files stop at binary verification.
@@ -676,6 +704,9 @@ export function App() {
                 <div>
                   <span className="eyebrow">
                     COMPARISON COMPLETE
+                    {result.logical
+                      ? ` · ${result.settings.comparisonBasis === "visual" ? "VISUAL / LAYOUT" : "LOGICAL CONTENT"}`
+                      : ""}
                     {result.status === "PROCESSING_ERROR"
                       ? " · INCOMPLETE ANALYSIS"
                       : ""}
@@ -688,8 +719,10 @@ export function App() {
                         ? "Rendered content matches at the configured resolution. This is not binary file identity."
                         : result.status === "INCONCLUSIVE"
                           ? "Content equivalence has not been established. Review the completed stages and limitations."
-                          : (result.error ??
-                            "Inspect the page evidence and requirement findings below.")}
+                          : result.status === "NO_CONTENT_DIFFERENCES_DETECTED"
+                            ? "No changes detected in aligned logical content. Inspect the separate visual, layout and annotation evidence."
+                            : (result.error ??
+                              "Inspect the page evidence and requirement findings below.")}
                   </p>
                 </div>
                 <span className="small inline">
@@ -706,6 +739,14 @@ export function App() {
                 ))}
               </div>
               <OCRSummary result={result} />
+              <AlignmentOverview
+                result={result}
+                onSelect={(id) => {
+                  setInitialAlignment(id);
+                  setInitialView("logical");
+                  changeTab("viewer");
+                }}
+              />
               <div className="panel binary-panel">
                 <div className="section-header">
                   <div>
@@ -762,8 +803,11 @@ export function App() {
                 <div className="panel">
                   <div className="section-header">
                     <div>
-                      <h2>Page overview</h2>
-                      <p>Select a matched page to inspect the evidence.</p>
+                      <h2>Visual page overview</h2>
+                      <p>
+                        Full-page raster diagnostics. These differences do not
+                        determine logical content status.
+                      </p>
                     </div>
                     <span className="small muted">
                       Annotations excluded from content pixels
@@ -776,6 +820,7 @@ export function App() {
                         className={`page-tile ${m.type.toLowerCase()}`}
                         onClick={() => {
                           setInitialPair(i);
+                          setInitialView("pages");
                           changeTab("viewer");
                         }}
                       >
@@ -860,8 +905,9 @@ export function App() {
                   <div>
                     <b>
                       {
-                        result.findings.filter((f) => f.type !== "UNCHANGED")
-                          .length
+                        result.findings.filter(
+                          (f) => (f.contentChange ?? f.type) !== "UNCHANGED",
+                        ).length
                       }{" "}
                       changed or uncertain TOR findings ·{" "}
                       {
@@ -888,7 +934,13 @@ export function App() {
           )}
           {tab === "viewer" && result && (
             <Suspense fallback={<p>Loading local viewer…</p>}>
-              <Viewer result={result} files={files} initialPair={initialPair} />
+              <Viewer
+                result={result}
+                files={files}
+                initialPair={initialPair}
+                initialAlignment={initialAlignment}
+                initialView={initialView}
+              />
             </Suspense>
           )}
           {tab === "requirements" && result && (
@@ -896,7 +948,9 @@ export function App() {
               <Requirements
                 result={result}
                 onChange={updateResult}
-                onSource={(page, side) => {
+                onSource={(page, side, alignmentId) => {
+                  setInitialAlignment(alignmentId);
+                  setInitialView(result.logical ? "logical" : "pages");
                   const i = result.matches.findIndex((m) => m[side] === page);
                   setInitialPair(Math.max(0, i));
                   changeTab("viewer");
@@ -1215,7 +1269,7 @@ export function App() {
                 ],
                 [
                   "4. Read native text or run local OCR",
-                  "Native text is checked for unusable characters and invalid Thai marks. Deep Analysis uses OCR for unreliable pages. Tesseract remains the default until OpenThai browser parity and accuracy gates pass. Numbers, units, Thai numerals, and clause IDs always require review when OCR-derived.",
+                  "Standard and Deep modes check native text, run local OCR when needed, then align content across the whole document. Page shifts and pixel changes are separate evidence. Tesseract remains the default until OpenThai parity and accuracy gates pass. OCR numbers, units, Thai numerals and clause IDs require review.",
                 ],
                 [
                   "5. Review TOR requirements",

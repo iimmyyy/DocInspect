@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 const artifactPrefix = process.env.BROWSER_CHANNEL
   ? `production-${process.env.BROWSER_CHANNEL}`
@@ -70,6 +70,67 @@ try {
     path: `benchmarks/results/${artifactPrefix}-ocr.png`,
     fullPage: true,
   });
+  await page.getByRole("button", { name: /^New comparison/ }).click();
+  await page
+    .getByLabel("Baseline document", { exact: true })
+    .setInputFiles(path.resolve("fixtures/generated/baseline.pdf"));
+  await page
+    .getByLabel("Revised document", { exact: true })
+    .setInputFiles(path.resolve("fixtures/generated/repaginated.pdf"));
+  await page
+    .getByRole("button", { name: "Compare documents", exact: true })
+    .click();
+  await page
+    .getByRole("heading", {
+      name: "NO CONTENT DIFFERENCES DETECTED",
+      exact: true,
+    })
+    .waitFor({ timeout: 120000 });
+  await page.getByLabel("Report format").selectOption("json");
+  const [logicalDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export report", exact: true }).click(),
+  ]);
+  const logical = JSON.parse(
+    await readFile(await logicalDownload.path(), "utf8"),
+  );
+  const entry = logical.logical.alignments.find(
+    (e) =>
+      logical.logical.original.nodes[e.originalIds[0]]?.clauseIdentifier ===
+      "4.1",
+  );
+  if (
+    logical.logical.summary.status !== "UNCHANGED" ||
+    entry?.visual?.state !== "compared" ||
+    entry.revisedPages.length !== 2
+  )
+    throw new Error("Production logical/region comparison failed");
+  await page
+    .getByRole("button", { name: "Document viewer", exact: true })
+    .click();
+  await page
+    .getByLabel("Logical alignment", { exact: true })
+    .selectOption(entry.id);
+  await page.waitForFunction(
+    () => document.querySelectorAll(".content-source canvas").length === 3,
+  );
+  report.logical = {
+    summary: logical.logical.summary,
+    sourceRegionPairs: logical.logical.alignments.filter(
+      (e) => e.visual?.state === "compared",
+    ).length,
+    crossPageNavigation: true,
+  };
+  await page.screenshot({
+    path: `benchmarks/results/${artifactPrefix}-logical.png`,
+    fullPage: true,
+  });
+  report.externalRequests = requests.filter(
+    (r) => !r.url.startsWith(report.origin + "/"),
+  );
+  report.writeRequests = requests.filter(
+    (r) => !["GET", "HEAD"].includes(r.method),
+  );
   if (
     errors.length ||
     report.externalRequests.length ||
@@ -79,7 +140,7 @@ try {
       "Production runtime/network errors; inspect production.json",
     );
   console.log(
-    "Production CSP, OpenThai WASM, same-origin assets, and download passed.",
+    "Production CSP, OpenThai WASM, logical/region alignment, cross-page viewer, same-origin assets and downloads passed.",
   );
 } catch (e) {
   report.passed = false;

@@ -20,6 +20,17 @@ const columns = [
   "Review",
   "Notes",
   "Rule",
+  "Content change",
+  "Structural changes",
+  "Alignment ID",
+  "Original logical ID",
+  "Revised logical ID",
+  "Original source references",
+  "Revised source references",
+  "Numeric diff",
+  "Unit diff",
+  "Wording diff",
+  "Alignment uncertainty",
 ];
 export function reportRows(r: ComparisonResult) {
   return r.findings.map((f) => [
@@ -41,6 +52,28 @@ export function reportRows(r: ComparisonResult) {
     f.review,
     f.notes,
     f.rule,
+    f.contentChange ?? f.type,
+    (f.structuralChanges ?? []).join(" | "),
+    f.alignmentId ?? "",
+    f.original?.logicalId ?? "",
+    f.revised?.logicalId ?? "",
+    JSON.stringify(f.original?.sourceRefs ?? []),
+    JSON.stringify(f.revised?.sourceRefs ?? []),
+    JSON.stringify(
+      r.logical?.alignments.find((e) => e.id === f.alignmentId)?.diffs
+        .numbers ?? {},
+    ),
+    JSON.stringify(
+      r.logical?.alignments.find((e) => e.id === f.alignmentId)?.diffs.units ??
+        {},
+    ),
+    JSON.stringify(
+      r.logical?.alignments.find((e) => e.id === f.alignmentId)?.diffs
+        .wording ?? {},
+    ),
+    (
+      r.logical?.alignments.find((e) => e.id === f.alignmentId)?.reasons ?? []
+    ).join(" | "),
   ]);
 }
 const csvCell = (value: unknown) => {
@@ -63,11 +96,25 @@ export function summaryLines(r: ComparisonResult): string[] {
     `Comparison: ${r.id}`,
     `Date/time: ${r.timestamp}`,
     `Status: ${r.status}`,
+    `Comparison basis: ${r.settings.comparisonBasis ?? "visual (legacy)"}`,
+    `Logical content: ${r.logical ? JSON.stringify(r.logical.summary) : "not evaluated"}`,
+    `Visual/layout: ${r.visual ? JSON.stringify(r.visual) : "not evaluated"}`,
     `Duration: ${(r.durationMs / 1000).toFixed(2)} seconds`,
     `Baseline: ${r.binary?.original.name ?? "Unavailable"} / ${r.binary?.original.size ?? "?"} bytes / SHA-256 ${r.binary?.original.hash ?? "unavailable"}`,
     `Revised: ${r.binary?.revised.name ?? "Unavailable"} / ${r.binary?.revised.size ?? "?"} bytes / SHA-256 ${r.binary?.revised.hash ?? "unavailable"}`,
     `Binary comparison: ${r.binary?.equal ? "equal" : "different or incomplete"} / different bytes: ${r.binary?.differentBytes ?? "?"} / first differing offset (zero based): ${r.binary?.firstDifference ?? "none"}`,
-    "Methodology: direct chunked byte comparison and SHA-256 first; PDF.js metadata, native text and sequence page matching; exact rendered RGBA comparison excludes annotations; optional local OCR; deterministic clause rules. No cryptographic signature validation.",
+    "Methodology: direct bytes and SHA-256 first; reliable native text/local OCR before document reconstruction; distinctive exact anchors, grouped sequence alignment and global fuzzy recovery; deterministic fine diffs. Page raster diagnostics are independent of logical status. No cryptographic signature validation.",
+    ...(r.logical?.alignments.map(
+      (e) =>
+        `Content ${e.id}: ${e.contentChange}; structure ${e.structuralChanges.join(",")}; ${e.topology}; pages ${e.originalPages.join(",")} -> ${e.revisedPages.join(",")}; score ${e.score}; review ${e.needsReview}; reasons ${e.reasons.join("; ")}`,
+    ) ?? []),
+    ...[r.logical?.original, r.logical?.revised].flatMap(
+      (d) =>
+        d?.excludedRegions.map(
+          (e) =>
+            `Excluded ${d.id} p.${e.page} [${e.rule}]: ${e.rawText}; ${e.reason}`,
+        ) ?? [],
+    ),
     ...r.stages.map((s) => `Stage ${s.name}: ${s.state}. ${s.detail}`),
     `Settings: ${JSON.stringify(r.settings)}`,
     ...r.metadata.map(
@@ -102,7 +149,9 @@ export async function exportReport(
 ) {
   const unresolved = result.findings.filter(
     (f) =>
-      f.type !== "UNCHANGED" &&
+      ((f.contentChange ?? f.type) !== "UNCHANGED" ||
+        result.logical?.alignments.find((e) => e.id === f.alignmentId)
+          ?.needsReview) &&
       (f.review === "pending" ||
         f.type === "NEEDS_REVIEW" ||
         f.type === "POSSIBLE_CHANGE"),
@@ -212,7 +261,7 @@ export async function exportReport(
     ...summaryLines(r),
     `Findings included: ${r.findings.length} of ${result.findings.length} (${selected ? "accepted and selected" : "all"})`,
     ...r.findings.flatMap((f) => [
-      `${f.type} | Clause ${f.original?.id ?? "-"} -> ${f.revised?.id ?? "-"} | ${f.severity}`,
+      `${f.contentChange ?? f.type} | ${(f.structuralChanges ?? []).join(", ")} | Clause ${f.original?.id ?? "-"} -> ${f.revised?.id ?? "-"} | ${f.severity}`,
       `Original [${f.original?.pages.join(",") ?? "-"}]: ${f.original?.content ?? ""}`,
       `Revised [${f.revised?.pages.join(",") ?? "-"}]: ${f.revised?.content ?? ""}`,
       `Category: ${f.category}. Field: ${f.field}. Values: ${f.previousValue} -> ${f.revisedValue}`,

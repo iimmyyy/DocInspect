@@ -3,6 +3,7 @@ import { matchPages } from "../engine/page-matching/match";
 import { comparePixels, differenceMask } from "../engine/visual/pixels";
 import { analyzeClauses } from "../engine/clauses/parse";
 import { textDiff } from "../engine/text/diff";
+import { compareLogical } from "../engine/logical/align";
 import type { WorkerRequest, WorkerResponse } from "../types";
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const { id, task } = event.data;
@@ -10,6 +11,9 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     let value: unknown;
     switch (task.kind) {
+      case "logical":
+        value = compareLogical(task.original, task.revised,task.minimumConfidence);
+        break;
       case "binary":
         value = await compareBinary(task.original, task.revised, (progress) =>
           send({ id, kind: "progress", progress }),

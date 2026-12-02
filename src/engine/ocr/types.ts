@@ -27,6 +27,7 @@ export interface OCRWarning {
   reason: string;
 }
 export interface OCRResult {
+  cache?: {key:string;pixelSha256:string;configuration:string;hit:boolean;inferenceDurationMs:number};
   text: string;
   lines: OCRLine[];
   dropped: (OCRLine & { reason: string })[];

@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, StandardFonts, PDFName, PDFString, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 const dir = "fixtures/generated";
 await mkdir(dir, { recursive: true });
@@ -32,6 +32,41 @@ const baseline = await make("baseline", [
   "5.1 Warranty 3 years\n5.2 Delivery 60 days",
 ]);
 await writeFile(`${dir}/renamed-identical.pdf`, baseline);
+await make("repaginated", [
+  "4.1 CPU must",
+  "have at least 8 cores\n4.1.1 RAM 16 GB\n4.2 Voltage -12.50 V",
+  "5.1 Warranty 3 years\n5.2 Delivery 60 days",
+]);
+const annotated = await PDFDocument.load(baseline);
+annotated
+  .getPage(0)
+  .node.set(
+    PDFName.of("Annots"),
+    annotated.context.obj([
+      annotated.context.register(
+        annotated.context.obj({
+          Type: "Annot",
+          Subtype: "Text",
+          Rect: [25, 30, 45, 50],
+          Contents: PDFString.of("Synthetic review note"),
+          Name: "Comment",
+          C: [1, 1, 0],
+        }),
+      ),
+    ]),
+  );
+await writeFile(`${dir}/annotation-only.pdf`, await annotated.save());
+const diagram = await PDFDocument.load(baseline);
+diagram
+  .getPage(0)
+  .drawRectangle({
+    x: 80,
+    y: 450,
+    width: 100,
+    height: 80,
+    color: rgb(0.2, 0.4, 0.8),
+  });
+await writeFile(`${dir}/diagram-only.pdf`, await diagram.save());
 await make("changed-number", [
   "4.1 CPU must have at least 12 cores\n4.1.1 RAM 16 GB\n4.2 Voltage -12.50 V",
   "5.1 Warranty 3 years\n5.2 Delivery 60 days",
@@ -78,6 +113,12 @@ try {
     page = doc.addPage([550, 300]);
   page.drawImage(image, { x: 0, y: 0, width: 550, height: 300 });
   await writeFile(`${dir}/scanned.pdf`, await doc.save());
+  const partial = await PDFDocument.load(await doc.save()),
+    font = await partial.embedFont(StandardFonts.Helvetica);
+  partial
+    .getPage(0)
+    .drawText("Synthetic native header", { x: 10, y: 280, size: 10, font });
+  await writeFile(`${dir}/partial-text.pdf`, await partial.save());
 } catch {
   console.log(
     "Generate synthetic benchmark images first for the optional scanned PDF fixture.",

@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.2.0";
 export type Mode = "quick" | "standard" | "deep";
 export type Status =
   | "BINARY_IDENTICAL"
@@ -14,6 +14,9 @@ export type ChangeType =
   | "UNCHANGED"
   | "RENUMBERED"
   | "MOVED"
+  | "REFLOWED"
+  | "FORMATTING_CHANGED"
+  | "ANNOTATION_CHANGED"
   | "POSSIBLE_CHANGE"
   | "NEEDS_REVIEW";
 export type Severity =
@@ -24,6 +27,7 @@ export type Severity =
   | "Informational"
   | "Unknown";
 export interface Settings {
+  comparisonBasis?: "logical" | "visual";
   mode: Mode;
   history: boolean;
   retainDocuments: boolean;
@@ -39,6 +43,7 @@ export interface Settings {
   ocrFallback: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
+  comparisonBasis: "logical",
   mode: "standard",
   history: false,
   retainDocuments: false,
@@ -86,9 +91,11 @@ export interface PageInfo {
   fingerprint: string;
   perceptualHash: string;
   annotations: number;
+  annotationFingerprint?: string;
   signatures: number;
   ocrAttempted?: boolean;
   nativeText?: string;
+  textReliability?: import("../engine/pdf/reliability").TextReliability;
   ocr?: import("../engine/ocr/types").OCRResult;
 }
 export interface DocumentInfo {
@@ -130,6 +137,8 @@ export interface PageMatch {
   textChanged?: boolean;
 }
 export interface Clause {
+  logicalId?: string;
+  sourceRefs?: import("../engine/logical/types").SourceReference[];
   id: string;
   parent: string | null;
   title: string;
@@ -139,6 +148,9 @@ export interface Clause {
   boxes: TextBox[];
 }
 export interface Finding {
+  alignmentId?: string;
+  contentChange?: import("../engine/logical/types").LogicalChange;
+  structuralChanges?: import("../engine/logical/types").StructuralChange[];
   id: string;
   original: Clause | null;
   revised: Clause | null;
@@ -173,7 +185,10 @@ export interface Stage {
   detail: string;
 }
 export interface ComparisonResult {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
+  logical?: import("../engine/logical/types").ContentComparison;
+  visual?: import("../engine/logical/types").VisualAssessment;
+  legacyPageComparison?: boolean;
   appVersion: string;
   id: string;
   timestamp: string;
@@ -209,6 +224,12 @@ export interface PixelInput {
   preprocessing: boolean;
 }
 export type WorkerTask =
+  | {
+      kind: "logical";
+      original: PageInfo[];
+      revised: PageInfo[];
+      minimumConfidence?: number;
+    }
   | { kind: "binary"; original: File; revised: File }
   | {
       kind: "match";

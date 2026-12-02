@@ -13,7 +13,47 @@ import type { ComparisonResult } from "../../types";
 import { EngineWorker } from "../../workers/client";
 import { TextEvidence } from "./TextEvidence";
 import { openPDF, renderPage, paddedPixels } from "../../engine/pdf/document";
-export function Viewer({
+import { ContentViewer } from "./ContentViewer";
+export function Viewer(props: {
+  result: ComparisonResult;
+  files: [File, File] | null;
+  initialPair?: number;
+  initialAlignment?: string;
+  initialView?: "logical" | "pages";
+}) {
+  const [view, setView] = useState(
+    props.initialView ?? (props.result.logical ? "logical" : "pages"),
+  );
+  return (
+    <>
+      <div className="filterbar">
+        <Button
+          variant={view === "logical" ? "default" : "outline"}
+          disabled={!props.result.logical}
+          onClick={() => setView("logical")}
+        >
+          Logical comparison
+        </Button>
+        <Button
+          variant={view === "pages" ? "default" : "outline"}
+          onClick={() => setView("pages")}
+        >
+          Original PDF views
+        </Button>
+      </div>
+      {view === "logical" && props.result.logical ? (
+        <ContentViewer
+          result={props.result}
+          files={props.files}
+          initialAlignment={props.initialAlignment}
+        />
+      ) : (
+        <PageViewer {...props} />
+      )}
+    </>
+  );
+}
+function PageViewer({
   result,
   files,
   initialPair = 0,

@@ -3,6 +3,7 @@ import { Check, ChevronDown, Search, X, ExternalLink } from "lucide-react";
 import type { ComparisonResult, Finding } from "../../types";
 import { Button } from "../../components/ui/button";
 import { textDiff } from "../../engine/text/diff";
+import { manualPair } from "../../engine/logical/manual";
 export function Requirements({
   result,
   onChange,
@@ -10,7 +11,11 @@ export function Requirements({
 }: {
   result: ComparisonResult;
   onChange: (result: ComparisonResult) => void;
-  onSource: (page: number, side: "original" | "revised") => void;
+  onSource: (
+    page: number,
+    side: "original" | "revised",
+    alignmentId?: string,
+  ) => void;
 }) {
   const [query, setQuery] = useState(""),
     [severity, setSeverity] = useState("all"),
@@ -138,8 +143,13 @@ export function Requirements({
                   </b>
                 </label>
                 <span className={`badge ${f.type.toLowerCase()}`}>
-                  {f.type.replaceAll("_", " ")}
+                  {(f.contentChange ?? f.type).replaceAll("_", " ")}
                 </span>
+                {f.structuralChanges?.map((s) => (
+                  <span className="badge" key={s}>
+                    {s.replaceAll("_", " ")}
+                  </span>
+                ))}
                 <span className={`badge severity-${f.severity.toLowerCase()}`}>
                   {f.severity}
                 </span>
@@ -168,7 +178,9 @@ export function Requirements({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => onSource(f.original!.pages[0], "original")}
+                    onClick={() =>
+                      onSource(f.original!.pages[0], "original", f.alignmentId)
+                    }
                   >
                     <ExternalLink size={13} />
                     Baseline p. {f.original.pages.join(", ")}
@@ -178,7 +190,9 @@ export function Requirements({
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => onSource(f.revised!.pages[0], "revised")}
+                    onClick={() =>
+                      onSource(f.revised!.pages[0], "revised", f.alignmentId)
+                    }
                   >
                     <ExternalLink size={13} />
                     Revised p. {f.revised.pages.join(", ")}
@@ -259,28 +273,25 @@ export function Requirements({
                   <label className="field">
                     Correct revised clause match
                     <select
-                      value={f.revised?.id ?? ""}
+                      value={f.revised?.logicalId ?? f.revised?.id ?? ""}
                       onChange={(e) => {
                         const candidate = result.findings.find(
-                          (x) => x.revised?.id === e.target.value,
+                          (x) =>
+                            (x.revised?.logicalId ?? x.revised?.id) ===
+                            e.target.value,
                         )?.revised;
                         if (candidate)
-                          update(f.id, {
-                            revised: candidate,
-                            manuallyMatched: true,
-                            type: "NEEDS_REVIEW",
-                            review: "pending",
-                            notes:
-                              f.notes +
-                              "\nManual pairing correction; severity and diff require re-review.",
-                          });
+                          onChange(manualPair(result, f.id, candidate));
                       }}
                     >
                       <option value="">No revised clause</option>
                       {result.findings
                         .filter((x) => x.revised)
                         .map((x) => (
-                          <option key={x.id} value={x.revised!.id}>
+                          <option
+                            key={x.id}
+                            value={x.revised!.logicalId ?? x.revised!.id}
+                          >
                             {x.revised!.id} · {x.revised!.title.slice(0, 80)}
                           </option>
                         ))}
@@ -296,7 +307,7 @@ export function Requirements({
             <p>
               {result.settings.mode === "deep"
                 ? "No hierarchical clauses matched these filters. Use the page evidence to review unstructured content."
-                : "Run Deep Analysis to extract TOR clauses and apply deterministic impact rules."}
+                : "Run Standard Comparison or Deep Analysis to reconstruct content and apply deterministic impact rules."}
             </p>
           </div>
         )}

@@ -2,7 +2,6 @@ import {
   APP_VERSION,
   type BinaryResult,
   type ComparisonResult,
-  type Finding,
   type PageMatch,
   type Progress,
   type Settings,
@@ -29,7 +28,7 @@ export class ComparisonEngine {
   ): Promise<ComparisonResult> {
     const start = performance.now(),
       result: ComparisonResult = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         appVersion: APP_VERSION,
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
@@ -128,6 +127,137 @@ export class ComparisonEngine {
         detail:
           "Annotations counted separately. Signature presence is inspected; validity is not verified.",
       });
+      {
+        const jobs = [
+          ...result.original.pages.map((p) => ({
+            page: p,
+            document: a!.document,
+          })),
+          ...result.revised.pages.map((p) => ({
+            page: p,
+            document: b!.document,
+          })),
+        ].filter((j) => j.page.textSource === "unavailable");
+        for (let i = 0; i < jobs.length; i++) {
+          const j = jobs[i];
+          this.abort.signal.throwIfAborted();
+          const recognize = async (scale: number) => {
+            const canvas = await pdf.renderPage(
+              j.document,
+              j.page.page,
+              scale,
+              false,
+              this.abort.signal,
+            );
+            try {
+              return await this.ocr.recognize(
+                {
+                  rgba: canvas
+                    .getContext("2d")!
+                    .getImageData(0, 0, canvas.width, canvas.height).data,
+                  width: canvas.width,
+                  height: canvas.height,
+                  page: j.page.page,
+                },
+                settings.ocrEngine,
+                settings.ocrFallback,
+                (detail) =>
+                  onProgress({
+                    stage: "Local OCR",
+                    detail: `Page ${j.page.page} · ${detail}`,
+                    value: 35 + (35 * i) / Math.max(1, jobs.length),
+                  }),
+                JSON.stringify({
+                  renderScale: scale,
+                  preprocessing:
+                    "annotation-disabled RGBA; provider defaults v1",
+                }),
+              );
+            } finally {
+              canvas.width = canvas.height = 1;
+            }
+          };
+          try {
+            let actualOCRScale = settings.ocrScale;
+            let ocr = await recognize(settings.ocrScale);
+            if (
+              ocr.confidence * 100 < settings.ocrMinConfidence &&
+              settings.ocrScale < 3
+            ) {
+              const retry = await recognize(
+                Math.min(3, settings.ocrScale * 1.4),
+              );
+              if (retry.confidence > ocr.confidence) {
+                ocr = retry;
+                actualOCRScale = Math.min(3, settings.ocrScale * 1.4);
+              }
+            }
+            j.page.ocrAttempted = true;
+            j.page.ocr = ocr;
+            j.page.nativeText = j.page.text;
+            j.page.text = ocr.text;
+            j.page.normalized = normalizeText(ocr.text);
+            j.page.confidence = ocr.confidence * 100;
+            j.page.textSource = ocr.text.trim() ? "ocr" : "unavailable";
+            j.page.boxes = ocr.lines.map((l) => ({
+              text: l.text,
+              x: Math.min(...l.box.map((p) => p[0])) / actualOCRScale,
+              y: Math.min(...l.box.map((p) => p[1])) / actualOCRScale,
+              width:
+                (Math.max(...l.box.map((p) => p[0])) -
+                  Math.min(...l.box.map((p) => p[0]))) /
+                actualOCRScale,
+              height:
+                (Math.max(...l.box.map((p) => p[1])) -
+                  Math.min(...l.box.map((p) => p[1]))) /
+                actualOCRScale,
+            }));
+            if (
+              ocr.experimental ||
+              ocr.confidence * 100 < settings.ocrMinConfidence ||
+              ocr.dropped.length
+            )
+              result.limitations.push(
+                `OCR page ${j.page.page} (${ocr.engine}): ${ocr.experimental ? "experimental browser port; " : ""}${ocr.dropped.length} dropped regions; confidence ${(ocr.confidence * 100).toFixed(1)}%. Source review required.`,
+              );
+          } catch (error) {
+            this.abort.signal.throwIfAborted();
+            j.page.ocrAttempted = true;
+            result.limitations.push(
+              `OCR failed on page ${j.page.page}: ${error instanceof Error ? error.message : String(error)}. Text coverage remains unresolved.`,
+            );
+          }
+        }
+        result.stages.push({
+          name: "OCR",
+          state: jobs.some((j) => j.page.textSource === "unavailable")
+            ? "incomplete"
+            : "complete",
+          detail: `${jobs.length} pages required OCR; ${jobs.filter((j) => j.page.textSource === "unavailable").length} remain unavailable. Native text reliability uses explicit Thai/glyph and sparse-image checks; failed coverage remains unresolved.`,
+        });
+      }
+      onProgress({
+        stage: "Global content alignment",
+        detail:
+          "Reconstructing document flow, exact anchors, grouped sequence alignment and global recovery",
+        value: 75,
+      });
+      result.logical = await this.worker.run<
+        import("./logical/types").ContentComparison
+      >({
+        kind: "logical",
+        minimumConfidence: settings.ocrMinConfidence,
+        original: result.original.pages,
+        revised: result.revised.pages,
+      });
+      result.findings = result.logical.findings;
+      result.limitations.push(...result.logical.limitations);
+      result.stages.push({
+        name: "Logical content alignment",
+        state: result.logical.summary.complete ? "complete" : "incomplete",
+        detail:
+          "OCR/reliable native text reconstructed before alignment. Page numbers are source references; content and structural changes are independent.",
+      });
       result.matches = await this.worker.run<PageMatch[]>({
         kind: "match",
         original: result.original.pages,
@@ -146,7 +276,7 @@ export class ComparisonEngine {
         onProgress({
           stage: "Exact visual comparison",
           detail: `Page pair ${i + 1} of ${result.matches.length} · annotations excluded`,
-          value: 38 + (30 * (i + 1)) / result.matches.length,
+          value: 78 + (10 * (i + 1)) / result.matches.length,
         });
         if (!m.original || !m.revised) continue;
         const ca = await pdf.renderPage(
@@ -201,186 +331,79 @@ export class ComparisonEngine {
         state: "complete",
         detail: `Exact RGBA pixels compared at scale ${settings.renderScale}; annotations excluded. Tolerant scores never suppress exact differences.`,
       });
-      const missing = [
-        ...result.original.pages,
-        ...result.revised.pages,
-      ].filter((p) => p.textSource === "unavailable").length;
-      if (settings.mode === "deep") {
-        const jobs = [
-          ...result.original.pages.map((p) => ({
-            page: p,
-            document: a!.document,
-            key: result.binary!.original.hash,
-          })),
-          ...result.revised.pages.map((p) => ({
-            page: p,
-            document: b!.document,
-            key: result.binary!.revised.hash,
-          })),
-        ].filter((j) => j.page.textSource === "unavailable");
-        jobs.sort((x, y) => {
-          const changed = (n: number) =>
-            result.matches.some(
-              (m) =>
-                m.type !== "UNCHANGED" && (m.original === n || m.revised === n),
-            );
-          return Number(changed(y.page.page)) - Number(changed(x.page.page));
-        });
-        for (let i = 0; i < jobs.length; i++) {
-          const j = jobs[i];
+      const { SourceRegionComparator } = await import("./visual/regions");
+      const { sourcesFor } = await import("./logical/types");
+      const sourceComparator = new SourceRegionComparator(
+        a.document,
+        b.document,
+        this.worker,
+        this.abort.signal,
+      );
+      try {
+        for (let i = 0; i < result.logical.alignments.length; i++) {
+          const e = result.logical.alignments[i];
           this.abort.signal.throwIfAborted();
-          const recognize = async (scale: number) => {
-            const canvas = await pdf.renderPage(
-              j.document,
-              j.page.page,
-              scale,
-              false,
-              this.abort.signal,
-            );
-            try {
-              return await this.ocr.recognize(
-                {
-                  rgba: canvas
-                    .getContext("2d")!
-                    .getImageData(0, 0, canvas.width, canvas.height).data,
-                  width: canvas.width,
-                  height: canvas.height,
-                  page: j.page.page,
-                },
-                settings.ocrEngine,
-                settings.ocrFallback,
-                (detail) =>
-                  onProgress({
-                    stage: "Local OCR",
-                    detail: `Page ${j.page.page} · ${detail}`,
-                    value: 70 + (22 * i) / Math.max(1, jobs.length),
-                  }),
-                `${j.key}:${j.page.page}:${scale}`,
-              );
-            } finally {
-              canvas.width = canvas.height = 1;
-            }
-          };
-          let actualOCRScale = settings.ocrScale;
-          let ocr = await recognize(settings.ocrScale);
-          if (
-            ocr.confidence * 100 < settings.ocrMinConfidence &&
-            settings.ocrScale < 3
-          ) {
-            const retry = await recognize(Math.min(3, settings.ocrScale * 1.4));
-            if (retry.confidence > ocr.confidence) {
-              ocr = retry;
-              actualOCRScale = Math.min(3, settings.ocrScale * 1.4);
-            }
+          if (!e.originalIds.length || !e.revisedIds.length || e.ambiguous) {
+            e.visual = {
+              state: "unresolved",
+              scope: "Content-linked visual evidence",
+              reason:
+                "Content pairing is unmatched or ambiguous. Original page/non-text evidence remains unresolved.",
+              scale: 1,
+              durationMs: 0,
+            };
+            continue;
           }
-          j.page.ocrAttempted = true;
-          j.page.ocr = ocr;
-          j.page.nativeText = j.page.text;
-          j.page.text = ocr.text;
-          j.page.normalized = normalizeText(ocr.text);
-          j.page.confidence = ocr.confidence * 100;
-          j.page.textSource = ocr.text.trim() ? "ocr" : "unavailable";
-          j.page.boxes = ocr.lines.map((l) => ({
-            text: l.text,
-            x: Math.min(...l.box.map((p) => p[0])) / actualOCRScale,
-            y: Math.min(...l.box.map((p) => p[1])) / actualOCRScale,
-            width:
-              (Math.max(...l.box.map((p) => p[0])) -
-                Math.min(...l.box.map((p) => p[0]))) /
-              actualOCRScale,
-            height:
-              (Math.max(...l.box.map((p) => p[1])) -
-                Math.min(...l.box.map((p) => p[1]))) /
-              actualOCRScale,
-          }));
-          if (
-            ocr.experimental ||
-            ocr.confidence * 100 < settings.ocrMinConfidence ||
-            ocr.dropped.length
-          )
-            result.limitations.push(
-              `OCR page ${j.page.page} (${ocr.engine}): ${ocr.experimental ? "experimental browser port; " : ""}${ocr.dropped.length} dropped regions; confidence ${(ocr.confidence * 100).toFixed(1)}%. Source review required.`,
-            );
-        }
-        result.stages.push({
-          name: "OCR",
-          state: "complete",
-          detail: `${jobs.length} pages required OCR. Native text reliability uses explicit Thai and glyph checks, not the presence of any text.`,
-        });
-        result.findings = await this.worker.run<Finding[]>({
-          kind: "clauses",
-          original: result.original.pages,
-          revised: result.revised.pages,
-        });
-        result.stages.push({
-          name: "TOR analysis",
-          state: "complete",
-          detail:
-            "Hierarchical clause matching and deterministic impact rules. Review all numeric OCR findings.",
-        });
-      } else {
-        result.stages.push({
-          name: "OCR & TOR analysis",
-          state: "skipped",
-          detail: "Select Deep Analysis for scanned-page OCR and TOR findings.",
-        });
-        if (missing)
-          result.limitations.push(
-            `${missing} pages lack reliable native text. OCR was not run in Standard mode.`,
+          onProgress({
+            stage: "Aligned source-region comparison",
+            detail: `Logical unit ${i + 1} of ${result.logical.alignments.length}`,
+            value: 88 + (10 * i) / result.logical.alignments.length,
+          });
+          e.visual = await sourceComparator.compare(
+            sourcesFor(result.logical.original, e.originalIds),
+            sourcesFor(result.logical.revised, e.revisedIds),
           );
-      }
-      for (const m of result.matches)
-        if (m.original && m.revised) {
-          const pa = result.original.pages[m.original - 1],
-            pb = result.revised.pages[m.revised - 1];
+          const ann = (side: "original" | "revised", pages: number[]) =>
+            pages
+              .map((n) => result[side]!.pages[n - 1])
+              .filter((p) => p.annotations)
+              .map((p) => p.annotationFingerprint ?? String(p.annotations));
           if (
-            pa.textSource !== "unavailable" &&
-            pb.textSource !== "unavailable"
+            JSON.stringify(ann("original", e.originalPages)) !==
+            JSON.stringify(ann("revised", e.revisedPages))
           )
-            m.textChanged = pa.normalized !== pb.normalized;
+            e.structuralChanges.push("ANNOTATION_CHANGED");
         }
-      const reliable = [
-          ...result.original.pages,
-          ...result.revised.pages,
-        ].every(
-          (p) =>
-            p.textSource === "native" ||
-            (p.textSource === "ocr" &&
-              (p.confidence ?? 0) >= settings.ocrMinConfidence &&
-              !p.ocr?.experimental &&
-              !p.ocr?.dropped.length),
-        ),
-        contentChange = result.matches.some(
-          (m) =>
-            m.type === "ADDED" ||
-            m.type === "REMOVED" ||
-            m.moved ||
-            (m.visual?.exactPixels ?? 0) > 0 ||
-            m.visual?.dimensionsDiffer ||
-            m.textChanged,
-        ),
-        ambiguous = result.matches.some((m) => m.ambiguous);
-      if (ambiguous)
+      } finally {
+        sourceComparator.dispose();
+      }
+      result.stages.push({
+        name: "Aligned source-region comparison",
+        state: "complete",
+        detail: `${result.logical.alignments.filter((e) => e.visual?.state === "compared").length} source-region pairs rasterized independently of page pairing; unresolved regions remain explicit.`,
+      });
+      const { assessVisual, comparisonStatus } =
+        await import("./logical/assessment");
+      result.visual = assessVisual(
+        result.original.pages,
+        result.revised.pages,
+        result.matches,
+      );
+      result.visual.unresolvedContentAlignments = result.logical.alignments
+        .filter((e) => e.visual?.state === "unresolved")
+        .map((e) => e.id);
+      result.status = comparisonStatus(
+        result.logical,
+        result.visual,
+        settings.comparisonBasis ?? "logical",
+      );
+      if (result.visual.unresolvedPages.length)
         result.limitations.push(
-          "Ambiguous page pairings require manual confirmation.",
+          "Unmatched/ambiguous visual regions remain unresolved; full-page pixel differences do not establish logical content changes.",
         );
       result.limitations.push(
-        "Signature cryptographic validity is not implemented. Visual equality is limited to the configured rasterization and excludes annotations.",
+        "Signature cryptographic validity is not implemented. OCR is evidence, not verified ground truth. Annotation-disabled renders are used for content analysis.",
       );
-      result.status = contentChange
-        ? "CONTENT_DIFFERENCES_DETECTED"
-        : !ambiguous &&
-            result.matches.every(
-              (m) => m.visual?.exactPixels === 0 && !m.visual.dimensionsDiffer,
-            )
-          ? "VISUALLY_IDENTICAL"
-          : reliable && !ambiguous
-            ? "NO_CONTENT_DIFFERENCES_DETECTED"
-            : "INCONCLUSIVE";
-      if (!reliable)
-        result.limitations.push(
-          "Text equivalence is not verified on every page; visual findings remain independent.",
-        );
       return result;
     } catch (error) {
       result.cancelled = this.abort.signal.aborted;

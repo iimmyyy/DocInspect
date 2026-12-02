@@ -1,5 +1,7 @@
 # Actual OCR benchmark results
 
+These are isolated-engine measurements. The later pagination-independent complete-pipeline runs, source-region counts and cache validation are recorded separately in [PAGINATION_REFACTOR.md](PAGINATION_REFACTOR.md). Their timing and memory scopes must not be conflated.
+
 Run date: 2026-12-02 (Asia/Bangkok). Host: Windows, Node 24. Browser: **Chromium 159.0.8154.6**, headless, WASM execution provider, one OCR worker per engine. Each engine ran in a separate browser session with reused inference sessions. Source render scale: 1.5 (108 DPI). This is an initial single-run benchmark, not a statistical performance study.
 
 ## Real scanned corpus: all 31 release pages

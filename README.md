@@ -2,6 +2,8 @@
 
 A browser-only PDF/TOR comparison MVP. Actual bytes are verified first; PDF structure, visual evidence, Thai/English text, OCR, clauses, and deterministic requirement rules follow only when needed. No backend, remote database, paid API, or document upload is used.
 
+**Version 0.2 uses pagination-independent logical content alignment by default.** Standard and Deep comparisons reconstruct reliable native/OCR text across both documents before matching sections, clauses and paragraphs. Reflow/movement/renumbering are separate from body changes; visual/layout and annotations remain independent evidence. The content viewer links source regions across different page numbers and multi-page clauses. See [implementation and actual TOR validation](docs/PAGINATION_REFACTOR.md).
+
 **OpenThai 2.2.1 has a working WASM browser proof of concept and is manually selectable. Tesseract remains the default/fallback until official Python parity and verified real-corpus accuracy gates pass.** See [OCR architecture](docs/OCR_ARCHITECTURE.md), [actual benchmark results](docs/BENCHMARK_RESULTS.md), and [limitations](docs/LIMITATIONS.md).
 
 ## Run locally
@@ -33,6 +35,18 @@ npm run build
 The installed browser can be reused; browser installation is needed only once. Tests use synthetic nonconfidential PDFs, including a generated encrypted PDF. Unit coverage includes exact byte comparison, Thai normalization/CTC rules, meaningful numeric/decimal/unit changes, insertion/removal/reordering, clause continuation/renumbering, small-pixel preservation, corrupted native text, and benchmark ground-truth gating. Browser workflows cover equality short-circuit/network behavior, metadata/compression-only changes, viewer masks, review/export, cancellation, damaged/protected PDFs, fallback provenance, Thai PDF/Excel output, and responsive layout.
 
 Production output is `dist/`. No server process is part of the application.
+
+Private pagination validation against the existing local corpus:
+
+```sh
+npm run build
+node scripts/serve-dist.mjs
+# In another terminal:
+node scripts/validate-pagination.mjs
+node scripts/validate-annotation-pagination.mjs
+```
+
+These tests use the static loopback preview on port 5174. Keep it running without rebuilding during a benchmark. Real findings remain unverified candidates; no accuracy score is calculated without approved ground truth. Version 1 history records are explicitly labeled legacy rather than reinterpreted as new logical results.
 
 ## Cloudflare Pages
 

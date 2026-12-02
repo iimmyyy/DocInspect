@@ -15,11 +15,11 @@
 - Content comparison excludes annotations; viewer evidence can show them independently. The checked/release private pair has one unresolved base-raster difference on page 28; this is not automatically a confirmed wording revision.
 - Native text can be corrupt while appearing syntactically valid. Checks detect the supplied mojibake/Thai corruption, but cannot verify all underlying font maps.
 - Page matching is heuristic. Dense repeated layouts, blank pages, scanned page noise, unrelated rewrites, and many-to-many pagination can be ambiguous. Clause matching can span pages but does not solve arbitrary semantic equivalence or duplicate numbering perfectly.
-- Header/footer removal is not automatic; aggressive deletion might remove meaningful requirements. These lines may remain in clause continuations.
+- Repeated margin exclusions require conservative consensus and retain raw source spans for inspection. Numeric/technical/mandatory text is protected; bare page numbers require sequential position evidence. Unrecognized or changing headers/footers may still enter logical content. Geometry is not a complete semantic reading-order/table recognizer.
 - Exact comparison counts small noise too. Optional tolerant preprocessing supports brightness/grayscale normalization; general visual-image registration, denoising, and deskew are not a separate production visual pipeline. OpenThai independently deskews for OCR only.
 - Digital signature cryptographic verification is not implemented. Password-protected files need a locally unlocked copy. Corrupt files return processing errors rather than equality.
-- Source coordinates for OCR are line boxes; native-text boxes are approximate PDF.js coordinates and may require closer review on rotated text. Viewer bounds are raster coordinates, not exact character selection.
-- Manual clause re-pairing is marked NEEDS_REVIEW and does not silently re-verify old severity/decisions. Full many-to-many manual matching, manual page alignment edits, and complete DOM-window table virtualization remain future work.
+- Source coordinates for OCR are line boxes; native boxes derive from PDF.js viewport/text transforms, including page rotation. They remain approximate glyph-region bounds, not exact character selection.
+- Manual re-pairing invalidates old equality/severity/decisions, recomputes diff evidence and exposes displaced/reused source content. Automatic grouped matching supports up to three units per side; arbitrary group sizes, full many-to-many manual editing, manual page alignment edits and complete table virtualization remain future work.
 - Versioned JSON imports validate the top-level schema and binary-identity consistency, not authenticity or cryptographic provenance. Imported results are supplied records, not a fresh comparison.
 
 ## Reports and operation

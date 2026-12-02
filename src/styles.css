@@ -1,4 +1,9 @@
 @import "tailwindcss";
+
+.logical-detail,.logical-overview{padding:24px}.logical-detail>label{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.logical-detail select{max-width:100%;min-width:0}.logical-detail>p,.logical-overview>p{margin:9px 0}
+
+.content-columns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;margin:18px 0}.content-source{min-width:0;background:var(--surface);border:1px solid var(--border);padding:14px;border-radius:12px}.content-source>div{max-height:85vh;overflow:auto}.content-source label{display:inline-flex;gap:8px;margin:8px 12px 8px 0}.content-columns pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:300px;overflow:auto}.logical-value-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;overflow-wrap:anywhere}.alignment-scroll{max-height:420px;overflow:auto;margin-top:14px}.alignment-table{width:100%;border-collapse:collapse;font-size:12px}.alignment-table th,.alignment-table td{text-align:left;padding:10px;border-bottom:1px solid var(--border)}.alignment-table button{text-align:left;color:var(--accent);cursor:pointer}.alignment-table small{color:var(--muted)}.alignment-table th{position:sticky;top:0;background:var(--surface)}
+@media(max-width:800px){.content-columns{grid-template-columns:1fr}.logical-value-grid{grid-template-columns:1fr 1fr}}
 .sidebar{overflow-y:auto}.ocr-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 26px}.ocr-summary span{display:block;font-size:12px;color:var(--muted)}.ocr-summary b{display:block;font-size:16px;margin-top:5px}.ocr-summary p{font-size:12px;color:var(--muted);margin-top:5px}@media(max-width:570px){.ocr-summary{grid-template-columns:1fr}}
 @font-face {
   font-family: NotoThai;

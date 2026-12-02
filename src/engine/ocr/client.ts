@@ -5,6 +5,10 @@ import type {
   OCRWorkerMessage,
   OCRWorkerResponse,
 } from "./types";
+import { sha256 } from "@noble/hashes/sha256";
+import { bytesToHex } from "@noble/hashes/utils";
+import { OPENTHAI_REVISION } from "./openthai/manifest";
+import { APP_VERSION } from "../../types";
 export class OCRClient {
   private workers = new Map<OCREngine, Worker>();
   private sequence = 0;
@@ -54,8 +58,48 @@ export class OCRClient {
     progress?: (s: string) => void,
     cacheKey?: string,
   ): Promise<OCRResult> {
-    const key = cacheKey ? `${engine}:${cacheKey}` : null;
-    if (key && this.cache.has(key)) return this.cache.get(key)!;
+    const pixelSha256 = bytesToHex(
+      sha256(
+        new Uint8Array(
+          input.rgba.buffer,
+          input.rgba.byteOffset,
+          input.rgba.byteLength,
+        ),
+      ),
+    );
+    const configuration = JSON.stringify({
+      implementation: APP_VERSION,
+      engine,
+      model:
+        engine === "openthai"
+          ? OPENTHAI_REVISION
+          : "tesseract.js6.0.1-core6.0.0-tha+eng1.0.0",
+      runtime: engine === "openthai" ? "ort1.23.2-wasm" : "wasm",
+      width: input.width,
+      height: input.height,
+      settings: cacheKey ?? "RGBA-provider-defaults-v1",
+      fallback,
+    });
+    const key = `${pixelSha256}:${configuration}`;
+    const cached = this.cache.get(key);
+    if (cached) {
+      const copy = structuredClone(cached);
+      copy.page = input.page;
+      copy.durationMs = 0;
+      if (copy.cache) copy.cache.hit = true;
+      return copy;
+    }
+    const remember = (result: OCRResult) => {
+      result.cache = {
+        key,
+        pixelSha256,
+        configuration,
+        hit: false,
+        inferenceDurationMs: result.durationMs,
+      };
+      this.cache.set(key, structuredClone(result));
+      return result;
+    };
     if (engine === "openthai" && fallback && this.unavailableOpenThai) {
       const result = await this.execute(input, "tesseract", progress);
       result.fallbackReason = this.unavailableOpenThai;
@@ -65,8 +109,7 @@ export class OCRClient {
         text: "",
         reason: this.unavailableOpenThai,
       });
-      if (key) this.cache.set(key, result);
-      return result;
+      return remember(result);
     }
     try {
       const result = await this.execute(input, engine, progress);
@@ -83,11 +126,9 @@ export class OCRClient {
           text: "",
           reason: next.fallbackReason,
         });
-        if (key) this.cache.set(key, next);
-        return next;
+        return remember(next);
       }
-      if (key) this.cache.set(key, result);
-      return result;
+      return remember(result);
     } catch (error) {
       if (
         engine !== "openthai" ||
@@ -106,8 +147,7 @@ export class OCRClient {
         text: "",
         reason: result.fallbackReason,
       });
-      if (key) this.cache.set(key, result);
-      return result;
+      return remember(result);
     }
   }
   private execute(

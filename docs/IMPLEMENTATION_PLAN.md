@@ -1,5 +1,7 @@
 # DocInspect implementation plan
 
+Historical MVP implementation record. Current schema-2 behavior and measured pagination-independent validation are in [ARCHITECTURE.md](ARCHITECTURE.md) and [PAGINATION_REFACTOR.md](PAGINATION_REFACTOR.md).
+
 The workspace was empty on 2026-12-02. The target is a static React application with no application server and no document network requests.
 
 | Phase        | Acceptance criteria                                                                                                                      | Status                                                                                                |

@@ -1,5 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type { ComparisonResult } from "../types";
+import { DEFAULT_SETTINGS, type ComparisonResult } from "../types";
 interface RetainedDocuments {
   id: string;
   original: File;
@@ -11,11 +11,44 @@ class HistoryDB extends Dexie {
   constructor() {
     super("docinspect-v1");
     this.version(1).stores({ results: "id,timestamp,status", documents: "id" });
+    this.version(2)
+      .stores({ results: "id,timestamp,status", documents: "id" })
+      .upgrade((tx) =>
+        tx
+          .table("results")
+          .toCollection()
+          .modify((value) => {
+            Object.assign(value, migrateResult(value as ComparisonResult));
+          }),
+      );
   }
 }
 const db = new HistoryDB();
 export const listHistory = () =>
-  db.results.orderBy("timestamp").reverse().toArray();
+  db.results
+    .orderBy("timestamp")
+    .reverse()
+    .toArray()
+    .then((items) => items.map(migrateResult));
+export function migrateResult(value: ComparisonResult): ComparisonResult {
+  if (value.schemaVersion === 2) return value;
+  return {
+    ...value,
+    schemaVersion: 2,
+    legacyPageComparison: true,
+    logical: undefined,
+    visual: undefined,
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...value.settings,
+      comparisonBasis: "visual",
+    },
+    limitations: [
+      ...value.limitations,
+      "Legacy schema 1 archive: status comes from page-based comparison. Pagination-independent content alignment has not been run.",
+    ],
+  };
+}
 export async function saveHistory(
   result: ComparisonResult,
   files?: [File, File],
@@ -53,7 +86,7 @@ export function parseResults(json: string): ComparisonResult[] {
     if (!value || typeof value !== "object") throw new Error("Invalid result");
     const v = value as Partial<ComparisonResult>;
     if (
-      v.schemaVersion !== 1 ||
+      ![1, 2].includes(v.schemaVersion ?? 0) ||
       typeof v.id !== "string" ||
       !v.settings ||
       !Array.isArray(v.findings) ||
@@ -81,6 +114,57 @@ export function parseResults(json: string): ComparisonResult[] {
         v.binary.original.size !== v.binary.revised.size)
     )
       throw new Error("Inconsistent binary identity claim in imported result.");
+    if (v.schemaVersion === 2 && v.logical) {
+      const l = v.logical;
+      if (
+        !Array.isArray(l.alignments) ||
+        !l.summary ||
+        !["UNCHANGED", "CHANGED", "INCONCLUSIVE"].includes(l.summary.status)
+      )
+        throw new Error("Invalid logical comparison schema.");
+      for (const d of [l.original, l.revised]) {
+        if (
+          !d ||
+          !d.nodes ||
+          !Array.isArray(d.unitIds) ||
+          !Array.isArray(d.sectionIds) ||
+          !d.coverage ||
+          !Array.isArray(d.coverage.missingPages) ||
+          !Array.isArray(d.excludedRegions) ||
+          !d.nodes[d.rootId]
+        )
+          throw new Error("Incomplete logical document model.");
+        for (const n of Object.values(d.nodes)) {
+          if (
+            !n ||
+            typeof n.rawText !== "string" ||
+            typeof n.normalizedText !== "string" ||
+            !Array.isArray(n.pages) ||
+            !Array.isArray(n.spanIds) ||
+            !Array.isArray(n.sourceRefs) ||
+            !n.spanIds.every((id) => d.nodes[id])
+          )
+            throw new Error("Invalid logical source references.");
+        }
+        if (!d.unitIds.every((id) => d.nodes[id]))
+          throw new Error("Unknown logical unit ID.");
+      }
+      for (const e of l.alignments) {
+        if (
+          !e ||
+          !Array.isArray(e.originalIds) ||
+          !Array.isArray(e.revisedIds) ||
+          !e.originalIds.every((id) => l.original.nodes[id]) ||
+          !e.revisedIds.every((id) => l.revised.nodes[id]) ||
+          !Array.isArray(e.reasons) ||
+          !Array.isArray(e.structuralChanges) ||
+          !e.diffs ||
+          !Array.isArray(e.diffs.characters) ||
+          !Array.isArray(e.diffs.words)
+        )
+          throw new Error("Invalid content alignment references.");
+      }
+    }
   }
-  return items as ComparisonResult[];
+  return (items as ComparisonResult[]).map(migrateResult);
 }

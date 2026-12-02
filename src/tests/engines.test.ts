@@ -155,7 +155,7 @@ describe("hierarchical TOR extraction", () => {
       [{ ...page(1, "4.1 CPU must have 8 cores"), confidence: 40 }],
       [page(1, "4.1 CPU must have 12 cores")],
     );
-    expect(f[0].type).toBe("NEEDS_REVIEW");
+    expect(f[0].contentChange).toBe("POSSIBLE_CHANGE");
   });
 });
 describe("exact and tolerant visual evidence", () => {

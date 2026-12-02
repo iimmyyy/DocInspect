@@ -3,11 +3,14 @@ import {
   GlobalWorkerOptions,
   AnnotationMode,
   AnnotationType,
+  OPS,
+  Util,
   type PDFDocumentProxy,
 } from "pdfjs-dist";
 import pdfWorkerURL from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { normalizeText } from "../text/diff";
 import { assessText } from "./reliability";
+import { fingerprint as textFingerprint } from "../logical/normalize";
 import type { DocumentInfo, PageInfo, Progress, TextBox } from "../../types";
 GlobalWorkerOptions.workerSrc = pdfWorkerURL;
 export interface OpenPDF {
@@ -134,12 +137,30 @@ export async function extractPDF(
         text += "\n";
       text += item.str + (item.hasEOL ? "\n" : " ");
       lastY = y;
+      const tx = Util.transform(viewport.transform, item.transform),
+        length = Math.hypot(tx[0], tx[1]) || 1,
+        fh = Math.hypot(tx[2], tx[3]) || item.height,
+        ux = tx[0] / length,
+        uy = tx[1] / length,
+        vx = tx[2] / (fh || 1),
+        vy = tx[3] / (fh || 1),
+        corners = [
+          [tx[4], tx[5]],
+          [tx[4] + ux * item.width, tx[5] + uy * item.width],
+          [tx[4] + vx * fh, tx[5] + vy * fh],
+          [
+            tx[4] + ux * item.width + vx * fh,
+            tx[5] + uy * item.width + vy * fh,
+          ],
+        ],
+        xs = corners.map((p) => p[0]),
+        ys = corners.map((p) => p[1]);
       boxes.push({
         text: item.str,
-        x: item.transform[4],
-        y: viewport.height - y - item.height,
-        width: item.width,
-        height: item.height,
+        x: Math.min(...xs),
+        y: Math.min(...ys),
+        width: Math.max(...xs) - Math.min(...xs),
+        height: Math.max(...ys) - Math.min(...ys),
       });
     }
     const reliability = assessText(text),
@@ -149,6 +170,22 @@ export async function extractPDF(
           a.fieldType === "Sig" ||
           (a.annotationType === AnnotationType.WIDGET && a.fieldType === "Sig"),
       ).length;
+    // A small valid caption/header over an image can be an incomplete text layer.
+    // Presence of any valid text alone does not exempt an image-heavy page from OCR.
+    if (reliability.usable && text.trim().length < 220) {
+      const operators = await page.getOperatorList();
+      if (
+        operators.fnArray.some(
+          (op) =>
+            op === OPS.paintImageXObject || op === OPS.paintInlineImageXObject,
+        )
+      ) {
+        reliability.usable = false;
+        reliability.reasons.push(
+          "Sparse native text over raster images; potentially incomplete text layer requires OCR.",
+        );
+      }
+    }
     signatures += sigs;
     page.cleanup();
     const canvas = await renderPage(
@@ -187,11 +224,24 @@ export async function extractPDF(
       text,
       normalized: normalizeText(reliability.canonical),
       textSource: reliability.usable ? "native" : "unavailable",
+      textReliability: reliability,
       confidence: null,
       boxes,
       fingerprint,
       perceptualHash,
       annotations: annotations.length,
+      annotationFingerprint: textFingerprint(
+        JSON.stringify(
+          annotations.map((a) => ({
+            type: a.annotationType,
+            rect: a.rect,
+            contents: a.contentsObj,
+            color: a.color,
+            quadPoints: a.quadPoints,
+            appearance: a.appearance,
+          })),
+        ),
+      ),
       signatures: sigs,
     });
     progress({

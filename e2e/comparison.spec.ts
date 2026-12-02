@@ -16,7 +16,7 @@ async function start(page: Page) {
     .click();
   await expect(
     page.getByRole("heading", {
-      name: /BINARY IDENTICAL|VISUALLY IDENTICAL|CONTENT DIFFERENCES DETECTED|PROCESSING ERROR|INCONCLUSIVE/,
+      name: /BINARY IDENTICAL|VISUALLY IDENTICAL|NO CONTENT DIFFERENCES DETECTED|CONTENT DIFFERENCES DETECTED|PROCESSING ERROR|INCONCLUSIVE/,
     }),
   ).toBeVisible({ timeout: 120000 });
 }
@@ -122,7 +122,13 @@ for (const name of ["inserted", "removed", "reordered"])
     await upload(page, "baseline", name);
     await start(page);
     await expect(
-      page.getByRole("heading", { name: "CONTENT DIFFERENCES DETECTED" }),
+      page.getByRole("heading", {
+        name:
+          name === "reordered"
+            ? "NO CONTENT DIFFERENCES DETECTED"
+            : "CONTENT DIFFERENCES DETECTED",
+        exact: true,
+      }),
     ).toBeVisible();
     const wanted =
       name === "inserted" ? "added" : name === "removed" ? "removed" : "moved";
@@ -252,6 +258,9 @@ test("the evidence viewer exposes a real pixel mask and text differences", async
   await start(page);
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Original PDF views", exact: true })
     .click();
   await expect(page.locator("canvas")).toHaveCount(2);
   await page.getByRole("checkbox", { name: "Pixel mask", exact: true }).check();

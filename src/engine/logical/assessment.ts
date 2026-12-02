@@ -26,8 +26,8 @@ export function assessVisual(
   const annotationKey = (p: PageInfo) =>
       p.annotationFingerprint ?? String(p.annotations),
     annotationChanged =
-      JSON.stringify(a.map(annotationKey)) !==
-      JSON.stringify(b.map(annotationKey));
+      JSON.stringify(a.filter((p) => p.annotations > 0).map(annotationKey)) !==
+      JSON.stringify(b.filter((p) => p.annotations > 0).map(annotationKey));
   const changedPagePairs = matches.filter(
     (m) => m.visual && (m.visual.exactPixels > 0 || m.visual.dimensionsDiffer),
   ).length;

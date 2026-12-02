@@ -56,6 +56,8 @@ Master/release topology was 351 one-to-one, 64 many-to-one and 3 many-to-many gr
 
 All 31 newly rendered release OCR image hashes matched the earlier isolated-engine benchmark inputs. Release/checked independently detected **31/31 unreliable native text layers**, **98 annotations**, and **30 OCR cache hits based on actual pixels**, not page identity. Annotation-disabled full-page pixels differed only on page **28**: **241,231 pixels at scale 1.25**. This count differs from earlier scale-1 measurements because raster resolution differs. Annotation changes are reported independently. The five remaining unequal logical bodies are proposals requiring source review, not proven wording changes.
 
+A final regression fixed annotation assessment treating different counts of unannotated pages as annotation edits. Replaying the corrected assessment on the saved real source evidence confirmed no annotation change for master/release (0 → 0 annotations) and a genuine annotation-layer change for release/checked (0 → 98). This replay did not rerun OCR/rendering or replace the original timings; its before/after evidence is saved privately as `pagination-visual-reassessment.json`.
+
 The civil pair again stopped at binary equality with SHA-256 `597c450e7b7e9996f7d9423267fedef2b809e1efe41676a0c5d43a8856fec8da`; no logical/PDF model was created. No documents or extracted text were sent to external servers.
 
 ## Reproduce and inspect privately

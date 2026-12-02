@@ -234,6 +234,10 @@ describe("pagination-independent regression corpus", () => {
       v = assessVisual(a, b, []);
     expect(r.summary.status).toBe("UNCHANGED");
     expect(v.annotationChanged).toBe(true);
+    expect(
+      assessVisual(a, [...a, p(2, "Extra pagination without annotations")], [])
+        .annotationChanged,
+    ).toBe(false);
   });
   it("14 simultaneous additions/deletions retain exact neighbors", () => {
     const r = c(

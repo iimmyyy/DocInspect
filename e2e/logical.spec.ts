@@ -36,6 +36,7 @@ test("repagination keeps content unchanged and links all source pages independen
   expect(r.schemaVersion).toBe(2);
   expect(r.logical?.summary.status).toBe("UNCHANGED");
   expect(r.logical?.summary.modified).toBe(0);
+  expect(r.visual?.annotationChanged).toBe(false);
   const e = r.logical!.alignments.find(
     (e) =>
       r.logical!.original.nodes[e.originalIds[0]]?.clauseIdentifier === "4.1",

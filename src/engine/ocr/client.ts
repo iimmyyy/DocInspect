@@ -1,0 +1,138 @@
+import type {
+  OCREngine,
+  OCRInput,
+  OCRResult,
+  OCRWorkerMessage,
+  OCRWorkerResponse,
+} from "./types";
+export class OCRClient {
+  private workers = new Map<OCREngine, Worker>();
+  private sequence = 0;
+  private pending = new Map<
+    number,
+    {
+      resolve: (r: OCRResult) => void;
+      reject: (e: Error) => void;
+      progress?: (s: string) => void;
+    }
+  >();
+  private cache = new Map<string, OCRResult>();
+  private unavailableOpenThai: string | null = null;
+  private worker(engine: OCREngine) {
+    let worker = this.workers.get(engine);
+    if (!worker) {
+      worker = new Worker(
+        new URL("../../workers/ocr.worker.ts", import.meta.url),
+        { type: "module" },
+      );
+      worker.onmessage = (event: MessageEvent<OCRWorkerResponse>) => {
+        const m = event.data,
+          p = this.pending.get(m.id);
+        if (!p) return;
+        if (m.kind === "progress") p.progress?.(m.message);
+        else {
+          this.pending.delete(m.id);
+          if (m.kind === "error") p.reject(new Error(m.error));
+          else if (m.result) p.resolve(m.result);
+          else
+            p.reject(new Error("OCR worker returned no recognition result."));
+        }
+      };
+      worker.onerror = (e) => {
+        for (const p of this.pending.values())
+          p.reject(new Error(e.message || `${engine} worker failed`));
+        this.pending.clear();
+      };
+      this.workers.set(engine, worker);
+    }
+    return worker;
+  }
+  async recognize(
+    input: OCRInput,
+    engine: OCREngine,
+    fallback: boolean,
+    progress?: (s: string) => void,
+    cacheKey?: string,
+  ): Promise<OCRResult> {
+    const key = cacheKey ? `${engine}:${cacheKey}` : null;
+    if (key && this.cache.has(key)) return this.cache.get(key)!;
+    if (engine === "openthai" && fallback && this.unavailableOpenThai) {
+      const result = await this.execute(input, "tesseract", progress);
+      result.fallbackReason = this.unavailableOpenThai;
+      result.warnings.push({
+        kind: "runtime",
+        line: null,
+        text: "",
+        reason: this.unavailableOpenThai,
+      });
+      if (key) this.cache.set(key, result);
+      return result;
+    }
+    try {
+      const result = await this.execute(input, engine, progress);
+      if (
+        engine === "openthai" &&
+        fallback &&
+        (!result.lines.length || result.confidence < 0.65)
+      ) {
+        const next = await this.execute(input, "tesseract", progress);
+        next.fallbackReason = `OpenThai returned ${result.lines.length} lines at ${(result.confidence * 100).toFixed(1)}% average confidence.`;
+        next.warnings.push({
+          kind: "runtime",
+          line: null,
+          text: "",
+          reason: next.fallbackReason,
+        });
+        if (key) this.cache.set(key, next);
+        return next;
+      }
+      if (key) this.cache.set(key, result);
+      return result;
+    } catch (error) {
+      if (
+        engine !== "openthai" ||
+        !fallback ||
+        (error instanceof DOMException && error.name === "AbortError")
+      )
+        throw error;
+      this.unavailableOpenThai = `OpenThai could not execute: ${error instanceof Error ? error.message : String(error)}. Tesseract is used for the remainder of this session.`;
+      this.workers.get("openthai")?.terminate();
+      this.workers.delete("openthai");
+      const result = await this.execute(input, "tesseract", progress);
+      result.fallbackReason = this.unavailableOpenThai;
+      result.warnings.push({
+        kind: "runtime",
+        line: null,
+        text: "",
+        reason: result.fallbackReason,
+      });
+      if (key) this.cache.set(key, result);
+      return result;
+    }
+  }
+  private execute(
+    input: OCRInput,
+    engine: OCREngine,
+    progress?: (s: string) => void,
+  ): Promise<OCRResult> {
+    const id = ++this.sequence;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject, progress });
+      this.worker(engine).postMessage({
+        id,
+        kind: "recognize",
+        engine,
+        input,
+      } satisfies OCRWorkerMessage);
+    });
+  }
+  dispose() {
+    for (const w of this.workers.values()) w.terminate();
+    this.workers.clear();
+    for (const p of this.pending.values())
+      p.reject(new DOMException("OCR cancelled", "AbortError"));
+    this.pending.clear();
+    this.cache.clear();
+    this.unavailableOpenThai = null;
+  }
+}

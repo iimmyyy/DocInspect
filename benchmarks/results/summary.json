@@ -1,0 +1,70 @@
+{
+  "timestamp": "2026-12-02T13:51:16.936Z",
+  "browser": "159.0.8154.6",
+  "real": {
+    "openthai": {
+      "completed": 31,
+      "failures": 0,
+      "meanSeconds": 4.13308064516093,
+      "medianSeconds": 4.090900000002235,
+      "minSeconds": 2.172,
+      "maxSeconds": 5.529199999999255,
+      "peakWorkingSetMiB": 1339.640625,
+      "network": {
+        "totalRequests": 250,
+        "externalRequests": [],
+        "nonReadRequests": [],
+        "documentPathsInRequests": []
+      }
+    },
+    "tesseract": {
+      "completed": 31,
+      "failures": 0,
+      "meanSeconds": 4.269058064516153,
+      "medianSeconds": 4.165800000000745,
+      "minSeconds": 1.971599999997765,
+      "maxSeconds": 7.092800000000745,
+      "peakWorkingSetMiB": 995.015625,
+      "network": {
+        "totalRequests": 237,
+        "externalRequests": [],
+        "nonReadRequests": [],
+        "documentPathsInRequests": []
+      }
+    },
+    "imageHashesMatch": true,
+    "groundTruthVerified": false
+  },
+  "synthetic": {
+    "openthai": {
+      "completed": 7,
+      "failures": 0,
+      "meanSeconds": 1.0452285714287843,
+      "medianSeconds": 1.0345999999977649,
+      "minSeconds": 1.000800000000745,
+      "maxSeconds": 1.11989999999851,
+      "peakWorkingSetMiB": 754.06640625,
+      "network": {
+        "totalRequests": 65,
+        "externalRequests": [],
+        "nonReadRequests": [],
+        "documentPathsInRequests": []
+      }
+    },
+    "tesseract": {
+      "completed": 7,
+      "failures": 0,
+      "meanSeconds": 1.3912142857132215,
+      "medianSeconds": 0.34219999999925493,
+      "minSeconds": 0.2883999999985099,
+      "maxSeconds": 7.748199999999255,
+      "peakWorkingSetMiB": 549.64453125,
+      "network": {
+        "totalRequests": 50,
+        "externalRequests": [],
+        "nonReadRequests": [],
+        "documentPathsInRequests": []
+      }
+    }
+  }
+}

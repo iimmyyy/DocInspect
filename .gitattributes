@@ -1,0 +1,10 @@
+* text=auto eol=lf
+*.png -text
+*.pdf -text
+*.ttf -text
+*.onnx -text
+*.wasm -text
+*.gz -text
+*.zip -text
+# Preserve the official font license verbatim, including upstream whitespace.
+public/fonts/OFL.txt whitespace=-blank-at-eol

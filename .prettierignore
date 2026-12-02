@@ -1,0 +1,12 @@
+node_modules
+dist
+.cache
+.venv
+vendor
+public/vendor
+public/models
+benchmarks
+fixtures/generated
+test-results
+playwright-report
+package-lock.json

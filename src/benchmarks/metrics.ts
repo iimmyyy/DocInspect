@@ -1,0 +1,8 @@
+export interface GroundTruth {text:string;verified:boolean;provenance:string}
+export function editDistance(a:string[],b:string[]):number{let previous=Array.from({length:b.length+1},(_,i)=>i);for(let i=1;i<=a.length;i++){const current=[i];for(let j=1;j<=b.length;j++)current[j]=Math.min(previous[j]+1,current[j-1]+1,previous[j-1]+(a[i-1]===b[j-1]?0:1));previous=current;}return previous[b.length];}
+export function errorRate(reference:string[],hypothesis:string[]):number|null{return reference.length?editDistance(reference,hypothesis)/reference.length:null;}
+const words=(s:string)=>Array.from(new Intl.Segmenter('th',{granularity:'word'}).segment(s)).filter(p=>p.isWordLike).map(p=>p.segment);
+const numeric=(s:string)=>s.match(/[-−]?[0-9๐-๙]+(?:[.,][0-9๐-๙]+)*/g)??[];
+const units=(s:string)=>s.match(/\b(?:GHz|MHz|GB|TB|MB|mm|cm|kg|kW|ms|mV|V|W|m|g)\b|บาท|มิลลิเมตร|กิโลกรัม/g)??[];
+const clauses=(s:string)=>s.split('\n').flatMap(line=>line.match(/^\s*([0-9๐-๙]+(?:\.[0-9๐-๙]+)+)(?=\s|[.)])/u)?.slice(1)??[]);
+export function accuracy(reference:GroundTruth,hypothesis:string){if(!reference.verified)return{cer:null,wer:null,numericAccuracy:null,unitAccuracy:null,clauseAccuracy:null,reason:'No manually verified ground truth. Master/release revisions and annotations are not ground truth.'};const exact=(a:string[],b:string[])=>a.length?Math.max(0,1-editDistance(a,b)/a.length):null;return{cer:errorRate(Array.from(reference.text.normalize('NFC')),Array.from(hypothesis.normalize('NFC'))),wer:errorRate(words(reference.text),words(hypothesis)),numericAccuracy:exact(numeric(reference.text),numeric(hypothesis)),unitAccuracy:exact(units(reference.text),units(hypothesis)),clauseAccuracy:exact(clauses(reference.text),clauses(hypothesis)),reason:reference.provenance};}

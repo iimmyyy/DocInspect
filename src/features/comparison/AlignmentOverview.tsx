@@ -1,3 +1,4 @@
+import { ConfigurationSection } from "../settings/Configuration";
 import { useState } from "react";
 import type { ComparisonResult } from "../../types";
 import { textFor } from "../../engine/logical/types";
@@ -46,18 +47,20 @@ export function AlignmentOverview({
         {logical.original.coverage.missingPages.join(", ") || "none"}; revised{" "}
         {logical.revised.coverage.missingPages.join(", ") || "none"}.
       </p>
-      <label>
-        Alignment filter{" "}
-        <select
-          aria-label="Alignment filter"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="all">All content</option>
-          <option value="changes">Content changes</option>
-          <option value="review">Needs review</option>
-        </select>
-      </label>
+      <ConfigurationSection title="การกรองรายการข้อกำหนด" advanced>
+        <label>
+          Alignment filter{" "}
+          <select
+            aria-label="Alignment filter"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="all">All content</option>
+            <option value="changes">Content changes</option>
+            <option value="review">Needs review</option>
+          </select>
+        </label>
+      </ConfigurationSection>
       <div className="alignment-scroll">
         <table className="alignment-table">
           <thead>

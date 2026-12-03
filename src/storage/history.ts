@@ -74,6 +74,7 @@ export async function clearLocalData() {
     await db.documents.clear();
   });
   localStorage.removeItem("docinspect-settings");
+  localStorage.removeItem("docinspect-interface");
   for (const key of await caches.keys())
     if (key.startsWith("docinspect-")) await caches.delete(key);
 }

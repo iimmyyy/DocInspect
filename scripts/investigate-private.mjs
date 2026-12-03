@@ -1,3 +1,4 @@
+import { enableTechnical } from "./browser-controls.mjs";
 import { chromium } from "playwright";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -9,6 +10,7 @@ const corpus = JSON.parse(
 );
 const browser = await chromium.launch({ headless: true }),
   page = await browser.newPage();
+await enableTechnical(page.context());
 await page.goto("http://127.0.0.1:5173/");
 await page
   .getByRole("button", { name: "OCR validation lab", exact: true })

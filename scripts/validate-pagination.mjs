@@ -1,3 +1,4 @@
+import { enableTechnical, configure } from "./browser-controls.mjs";
 // Reads local fixtures through file pickers. Saves all document-derived evidence under gitignored private/.
 import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -36,6 +37,7 @@ await context.addInitScript(() =>
   ),
 );
 try {
+  await enableTechnical(page.context());
   await page.goto(origin);
   const attach = async (a, b) => {
     await page
@@ -46,7 +48,9 @@ try {
       .setInputFiles(path.resolve("benchmarks/private/documents", corpus[b]));
   };
   const exported = async (name) => {
-    await page.getByLabel("Report format").selectOption("json");
+    await configure(page, async () => {
+      await page.getByLabel("Report format").selectOption("json");
+    });
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -192,9 +196,11 @@ try {
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
     .click();
-  await page
-    .getByLabel("Logical alignment", { exact: true })
-    .selectOption(first.id);
+  await configure(page, async () => {
+    await page
+      .getByLabel("Logical alignment", { exact: true })
+      .selectOption(first.id);
+  });
   await page
     .getByRole("heading", { name: /Content-linked comparison/ })
     .waitFor();

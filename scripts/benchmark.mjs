@@ -1,3 +1,4 @@
+import { enableTechnical } from "./browser-controls.mjs";
 import { chromium } from "playwright";
 import { mkdir, writeFile, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -64,6 +65,7 @@ page.on("console", (msg) => {
   if (msg.type() === "error")
     console.log("Console error:", msg.text().slice(0, 500));
 });
+await enableTechnical(page.context());
 await page.goto("http://127.0.0.1:5173/", {
   waitUntil: "networkidle",
   timeout: 90000,

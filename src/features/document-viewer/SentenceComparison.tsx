@@ -1,3 +1,4 @@
+import { useConfiguration } from "../settings/Configuration";
 import { useState } from "react";
 import type {
   ContentAlignment,
@@ -13,6 +14,7 @@ export function ReconstructedDocumentText({
 }: {
   model: ContentComparison;
 }) {
+  const { technical } = useConfiguration();
   const [open, setOpen] = useState(false);
   const paragraphs = (side: "original" | "revised") =>
     model[side].unitIds.flatMap((id) => {
@@ -31,7 +33,11 @@ export function ReconstructedDocumentText({
       className="reconstructed-documents"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary>Read reconstructed document text</summary>
+      <summary>
+        {technical
+          ? "Read reconstructed document text"
+          : "อ่านข้อความที่จัดเรียงแล้วทั้งฉบับ"}
+      </summary>
       {open && (
         <div className="sentence-columns">
           {(["original", "revised"] as const).map((side) => (
@@ -39,7 +45,15 @@ export function ReconstructedDocumentText({
               key={side}
               aria-label={`${side === "original" ? "Baseline" : "Revised"} reconstructed document`}
             >
-              <h3>{side === "original" ? "Baseline" : "Revised"}</h3>
+              <h3>
+                {technical
+                  ? side === "original"
+                    ? "Baseline"
+                    : "Revised"
+                  : side === "original"
+                    ? "ฉบับเดิม"
+                    : "ฉบับใหม่"}
+              </h3>
               <button
                 className="text-link"
                 onClick={() =>
@@ -52,7 +66,7 @@ export function ReconstructedDocumentText({
                   )
                 }
               >
-                Download reconstructed text
+                {technical ? "Download reconstructed text" : "บันทึกข้อความ"}
               </button>
               <div className="sentence-document-flow">
                 {paragraphs(side).map((p) => (
@@ -123,52 +137,106 @@ function Sentence({
 export function SentenceComparison({
   entry,
   selected,
+  simple = false,
+  preview = false,
 }: {
   entry: ContentAlignment;
   selected?: string | null;
+  simple?: boolean;
+  preview?: boolean;
 }) {
   if (!entry.sentences) return null;
+  const pairs = preview
+    ? entry.sentences.filter((p) => p.type !== "EQUAL").slice(0, 1)
+    : entry.sentences;
+  const previewRange = (
+    range: SentenceRange | null,
+    side: "original" | "revised",
+  ) => {
+    if (!preview || !range || range.text.length <= 180) return range;
+    const op = entry.operations?.find(
+      (o) =>
+        o.type !== "EQUAL" &&
+        (side === "original"
+          ? o.originalOffsets.end > o.originalOffsets.start
+          : o.revisedOffsets.end > o.revisedOffsets.start),
+    );
+    const change = op
+        ? side === "original"
+          ? op.originalOffsets
+          : op.revisedOffsets
+        : null,
+      start = Math.max(
+        range.start,
+        Math.min(range.end - 150, (change?.start ?? range.start) - 45),
+      ),
+      end = Math.min(range.end, start + 180);
+    return {
+      ...range,
+      start,
+      end,
+      text: range.text.slice(start - range.start, end - range.start),
+    };
+  };
   return (
     <section
       className="sentence-comparison"
       aria-label="Reconstructed sentence comparison"
     >
-      <h3>Reconstructed sentences / requirements</h3>
-      <p className="small muted">
-        Wrapped lines are joined before comparison. Layout spaces between Thai
-        characters are ignored; numbers, decimals, units and English word
-        boundaries are preserved. Thai requirements without sentence punctuation
-        stay together.
-      </p>
+      {!preview && (
+        <h3>
+          {simple
+            ? "ข้อความเดิมและข้อความใหม่"
+            : "Reconstructed sentences / requirements"}
+        </h3>
+      )}
+      {!simple && (
+        <p className="small muted">
+          Wrapped lines are joined before comparison. Layout spaces between Thai
+          characters are ignored; numbers, decimals, units and English word
+          boundaries are preserved. Thai requirements without sentence
+          punctuation stay together.
+        </p>
+      )}
       <div className="sentence-pairs">
-        {entry.sentences.map((pair, index) => (
+        {pairs.map((pair, index) => (
           <article
             key={pair.id}
             className={`sentence-pair ${pair.operationIds.includes(selected ?? "") ? "selected" : ""}`}
             data-sentence-status={pair.type}
           >
-            <p className="small">
-              <b>
-                {index + 1}.{" "}
-                {pair.type === "EQUAL"
-                  ? "Same wording"
-                  : pair.type === "REPLACE"
-                    ? "Changed wording"
-                    : pair.type === "INSERT"
-                      ? "Added wording"
-                      : "Removed wording"}
-              </b>{" "}
-              · {pair.original?.count ?? 0} → {pair.revised?.count ?? 0}{" "}
-              sentence/requirement blocks
-            </p>
+            {!simple && (
+              <p className="small">
+                <b>
+                  {index + 1}.{" "}
+                  {pair.type === "EQUAL"
+                    ? "Same wording"
+                    : pair.type === "REPLACE"
+                      ? "Changed wording"
+                      : pair.type === "INSERT"
+                        ? "Added wording"
+                        : "Removed wording"}
+                </b>{" "}
+                · {pair.original?.count ?? 0} → {pair.revised?.count ?? 0}{" "}
+                sentence/requirement blocks
+              </p>
+            )}
             <div className="sentence-columns">
               <div aria-label="Baseline reconstructed sentence">
-                <b>Baseline</b>
-                <Sentence entry={entry} range={pair.original} side="original" />
+                <b>{simple ? "เดิม" : "Baseline"}</b>
+                <Sentence
+                  entry={entry}
+                  range={previewRange(pair.original, "original")}
+                  side="original"
+                />
               </div>
               <div aria-label="Revised reconstructed sentence">
-                <b>Revised</b>
-                <Sentence entry={entry} range={pair.revised} side="revised" />
+                <b>{simple ? "ใหม่" : "Revised"}</b>
+                <Sentence
+                  entry={entry}
+                  range={previewRange(pair.revised, "revised")}
+                  side="revised"
+                />
               </div>
             </div>
           </article>

@@ -249,6 +249,57 @@ export function alignDocuments(
         create(ids, targets, "exact-anchor", 1);
     }
   }
+  // Distinctive revised prose may have a new clause number and may cross an
+  // exact anchor. Recover mutual best content matches before sequence gaps
+  // can consume them through a coincidentally unchanged number. Repeated or
+  // near-tied wording stays with the existing provisional sequence matcher.
+  const remainingA = a.filter((id) => !usedA.has(id)),
+    remainingB = b.filter((id) => !usedB.has(id));
+  if (remainingA.length * remainingB.length <= 2500000) {
+    const ranks = (
+      doc: LogicalDocument,
+      id: string,
+      other: LogicalDocument,
+      ids: string[],
+    ) =>
+      ids
+        .map((target) => ({
+          id: target,
+          score: similarity(
+            doc.nodes[id].normalizedText,
+            other.nodes[target].normalizedText,
+          ),
+        }))
+        .sort((x, y) => y.score - x.score);
+    const forward = new Map(
+        remainingA.map((id) => [id, ranks(original, id, revised, remainingB)]),
+      ),
+      reverse = new Map(
+        remainingB.map((id) => [id, ranks(revised, id, original, remainingA)]),
+      );
+    for (const [x, ranked] of forward) {
+      const best = ranked[0],
+        back = best && reverse.get(best.id);
+      if (
+        best?.score >= 0.55 &&
+        best.score - (ranked[1]?.score ?? 0) >= 0.12 &&
+        back?.[0]?.id === x &&
+        back[0].score - (back[1]?.score ?? 0) >= 0.12 &&
+        !usedA.has(x) &&
+        !usedB.has(best.id) &&
+        alignments.some((e) => {
+          const ai = a.indexOf(x),
+            bi = b.indexOf(best.id),
+            anchorA = a.indexOf(e.originalIds[0]),
+            anchorB = b.indexOf(e.revisedIds[0]);
+          return (
+            (ai < anchorA && bi > anchorB) || (ai > anchorA && bi < anchorB)
+          );
+        })
+      )
+        create([x], [best.id], "global-recovery", best.score);
+    }
+  }
   const anchors = alignments
       .map((e) => ({
         i: a.indexOf(e.originalIds[0]),

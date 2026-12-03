@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { configure, openSettings } from "./fixtures";
+import { test, expect, type Page } from "./fixtures";
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import type { ComparisonResult } from "../src/types";
@@ -18,7 +19,9 @@ async function compare(page: Page, name: string) {
       name: /^(NO CONTENT DIFFERENCES DETECTED|CONTENT DIFFERENCES DETECTED|INCONCLUSIVE|PROCESSING ERROR)$/,
     }),
   ).toBeVisible({ timeout: 120000 });
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -48,9 +51,11 @@ test("repagination keeps content unchanged and links all source pages independen
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
     .click();
-  await page
-    .getByLabel("Logical alignment", { exact: true })
-    .selectOption(e.id);
+  await configure(page, async () => {
+    await page
+      .getByLabel("Logical alignment", { exact: true })
+      .selectOption(e.id);
+  });
   await expect(page.locator(".content-source canvas")).toHaveCount(3);
   await page
     .getByLabel("Revised source page", { exact: true })
@@ -59,10 +64,12 @@ test("repagination keeps content unchanged and links all source pages independen
   await expect(
     page.getByText("Revised · page 2 · 1 source fragments", { exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Compare aligned regions", exact: true })
-    .click();
-  await expect(page.getByRole("status")).toContainText("exact pixels differ");
+  await configure(page, async () => {
+    await page
+      .getByRole("button", { name: "Compare aligned regions", exact: true })
+      .click();
+    await expect(page.getByRole("status")).toContainText("exact pixels differ");
+  });
 });
 test("annotations have independent evidence with unchanged underlying regions", async ({
   page,
@@ -102,7 +109,7 @@ test("a valid but sparse native header over a scan triggers document-wide OCR be
   expect(p.textReliability?.reasons.join(" ")).toContain(
     "incomplete text layer",
   );
-  expect(['openthai','tesseract']).toContain(p.ocr?.engine);
+  expect(["openthai", "tesseract"]).toContain(p.ocr?.engine);
   expect(p.ocr?.cache?.pixelSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(r.stages.findIndex((s) => s.name === "OCR")).toBeLessThan(
     r.stages.findIndex((s) => s.name === "Logical content alignment"),
@@ -128,10 +135,12 @@ test("an unavailable OCR engine preserves incomplete coverage and never claims e
   context,
 }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page
-    .getByRole("checkbox", { name: /Allow Tesseract fallback/ })
-    .uncheck();
+  await openSettings(page);
+  await configure(page, async () => {
+    await page
+      .getByRole("checkbox", { name: /Allow Tesseract fallback/ })
+      .uncheck();
+  });
   await context.route("**/models/openthai-v2.2.1/det.onnx", (route) =>
     route.fulfill({ status: 503, body: "Unavailable model regression" }),
   );
@@ -142,14 +151,18 @@ test("an unavailable OCR engine preserves incomplete coverage and never claims e
   await page
     .getByLabel("Revised document", { exact: true })
     .setInputFiles(path.resolve("fixtures/generated/scanned.pdf"));
-  await page.getByLabel("Comparison OCR engine").selectOption("openthai");
+  await configure(page, async () => {
+    await page.getByLabel("Comparison OCR engine").selectOption("openthai");
+  });
   await page
     .getByRole("button", { name: "Compare documents", exact: true })
     .click();
   await page
     .getByRole("heading", { name: "INCONCLUSIVE", exact: true })
     .waitFor({ timeout: 30000 });
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),

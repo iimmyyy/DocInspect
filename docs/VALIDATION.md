@@ -1,5 +1,7 @@
 # Validation record
 
+Current v0.3.2: 90 unit tests and 36 browser workflows pass. The simplified Thai interface, modal settings, actual Civil early exit and production Chrome/Edge checks pass. Reviewer-reference completeness does **not** pass: three of five selected numeric revisions were correctly aligned/detected; two remain unresolved. See [measurements and remaining acceptance failures](SIMPLE_INTERFACE.md). Historical records below are retained as dated evidence.
+
 Current v0.3.1 validation on 2026-12-03: strict TypeScript, ESLint, static build, 88 unit tests and 33 browser workflows pass. Actual sentence/PDF screenshots were inspected; spacing-only Thai has zero changed operations, while numeric/decimal/unit and English boundary changes remain visible. Same-OCR policy replay reduced Master/Release candidate operations from 938 to 875. A fresh Master/Checked 36/31-page production run completed with 98 separate annotations, zero external/write requests and an INCONCLUSIVE content conclusion. Measured scope, private artifacts and limitations are in [SENTENCE_FLOW.md](SENTENCE_FLOW.md).
 
 ## Historical v0.3.0 validation

@@ -1,3 +1,4 @@
+import { enableTechnical } from "./browser-controls.mjs";
 // Private local image diagnostics; no fixture bytes are served over HTTP or committed.
 import { chromium } from "playwright";
 import { writeFile } from "node:fs/promises";
@@ -5,6 +6,7 @@ import path from "node:path";
 const browser = await chromium.launch(),
   page = await browser.newPage();
 try {
+  await enableTechnical(page.context());
   await page.goto("http://127.0.0.1:5173");
   await page
     .getByRole("button", { name: "OCR validation lab", exact: true })

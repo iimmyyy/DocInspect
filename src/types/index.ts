@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.3.1";
+export const APP_VERSION = "0.3.2";
 export type Mode = "quick" | "standard" | "deep";
 export type Status =
   | "BINARY_IDENTICAL"

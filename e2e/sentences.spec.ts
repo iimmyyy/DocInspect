@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { configure } from "./fixtures";
+import { test, expect, type Page } from "./fixtures";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ComparisonResult } from "../src/types";
@@ -18,7 +19,9 @@ async function compare(page: Page, a: string, b: string) {
       name: /^(CONTENT DIFFERENCES DETECTED|NO CONTENT DIFFERENCES DETECTED|INCONCLUSIVE)$/,
     }),
   ).toBeVisible();
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),

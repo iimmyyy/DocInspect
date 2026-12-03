@@ -1,3 +1,4 @@
+import { ConfigurationSection } from "../settings/Configuration";
 import { useEffect, useState } from "react";
 import type { ComparisonResult, PageMatch, TextChange } from "../../types";
 import { EngineWorker } from "../../workers/client";
@@ -47,25 +48,27 @@ export function TextEvidence({
             Raw extraction is preserved; normalization changes whitespace only.
           </p>
         </div>
-        <div className="inline">
-          <label className="inline small">
-            <input
-              type="checkbox"
-              checked={normalized}
-              onChange={(e) => setNormalized(e.target.checked)}
-            />
-            Normalized
-          </label>
-          <select
-            aria-label="Page text diff level"
-            value={level}
-            onChange={(e) => setLevel(e.target.value as typeof level)}
-          >
-            {["word", "character", "line", "paragraph", "clause"].map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
-        </div>
+        <ConfigurationSection title="การเปรียบเทียบข้อความในหน้า" advanced>
+          <div className="inline">
+            <label className="inline small">
+              <input
+                type="checkbox"
+                checked={normalized}
+                onChange={(e) => setNormalized(e.target.checked)}
+              />
+              Normalized
+            </label>
+            <select
+              aria-label="Page text diff level"
+              value={level}
+              onChange={(e) => setLevel(e.target.value as typeof level)}
+            >
+              {["word", "character", "line", "paragraph", "clause"].map((l) => (
+                <option key={l}>{l}</option>
+              ))}
+            </select>
+          </div>
+        </ConfigurationSection>
       </div>
       <div className="text-provenance">
         {[a, b].map((p, i) => (

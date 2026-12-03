@@ -8,12 +8,14 @@ export function UploadCard({
   file,
   onFile,
   disabled,
+  simple = false,
 }: {
   label: string;
   description: string;
   file: File | null;
   onFile: (f: File | null) => void;
   disabled: boolean;
+  simple?: boolean;
 }) {
   const id = useId(),
     [dragging, setDragging] = useState(false),
@@ -22,7 +24,7 @@ export function UploadCard({
     setError("");
     if (!f) return;
     if (!f.name.toLowerCase().endsWith(".pdf")) {
-      setError("Choose a PDF document.");
+      setError(simple ? "กรุณาเลือกไฟล์ PDF" : "Choose a PDF document.");
       return;
     }
     if (f.size > 512 * 1024 * 1024) {
@@ -33,7 +35,11 @@ export function UploadCard({
       await f.slice(0, 1024).arrayBuffer(),
     );
     if (!header.includes("%PDF-")) {
-      setError("This file has no recognizable PDF header.");
+      setError(
+        simple
+          ? "ไฟล์นี้อ่านเป็น PDF ไม่ได้ กรุณาตรวจสอบไฟล์"
+          : "This file has no recognizable PDF header.",
+      );
       return;
     }
     onFile(f);
@@ -75,11 +81,14 @@ export function UploadCard({
             </div>
             <strong className="filename">{file.name}</strong>
             <span className="muted">
-              {formatBytes(file.size)} · {file.size.toLocaleString()} bytes
+              {formatBytes(file.size)}
+              {!simple && ` · ${file.size.toLocaleString()} bytes`}
             </span>
-            <span className="small muted">
-              Page count available after verification
-            </span>
+            {!simple && (
+              <span className="small muted">
+                Page count available after verification
+              </span>
+            )}
             <Button
               variant="ghost"
               size="sm"
@@ -87,7 +96,7 @@ export function UploadCard({
               onClick={() => onFile(null)}
             >
               <X size={14} />
-              Remove document
+              {simple ? "นำไฟล์ออก" : "Remove document"}
             </Button>
           </>
         ) : (
@@ -95,23 +104,29 @@ export function UploadCard({
             <div className="file-icon">
               <FileUp size={27} />
             </div>
-            <strong>Drop your PDF here</strong>
+            <strong>
+              {simple ? "ลากไฟล์ PDF มาวางที่นี่" : "Drop your PDF here"}
+            </strong>
             <span className="muted">
-              or{" "}
+              {simple ? "หรือ " : "or "}
               <label className="file-browse" htmlFor={id}>
-                browse files
+                {simple ? "กดเลือกไฟล์" : "browse files"}
               </label>{" "}
-              on your device
+              {!simple && "on your device"}
             </span>
             <span className="small muted">
-              PDF · Thai and English · Up to 512 MiB
+              {simple
+                ? "รองรับ PDF ภาษาไทยและอังกฤษ"
+                : "PDF · Thai and English · Up to 512 MiB"}
             </span>
           </>
         )}
       </div>
       <div className="upload-footer">
         <LockKeyhole size={12} />
-        <span>Stays on your device</span>
+        <span>
+          {simple ? "ไฟล์อยู่ในเครื่องของคุณ" : "Stays on your device"}
+        </span>
       </div>
       {error && (
         <p className="error" role="alert">

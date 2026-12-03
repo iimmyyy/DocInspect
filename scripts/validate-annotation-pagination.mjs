@@ -1,3 +1,4 @@
+import { enableTechnical, configure } from "./browser-controls.mjs";
 import { chromium } from "playwright";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -34,6 +35,7 @@ await context.addInitScript(() =>
   ),
 );
 try {
+  await enableTechnical(page.context());
   await page.goto(origin);
   await page
     .getByLabel("Baseline document", { exact: true })
@@ -69,7 +71,9 @@ try {
   } finally {
     clearInterval(timer);
   }
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),

@@ -2,7 +2,7 @@
 
 A browser-only PDF/TOR comparison MVP. Actual bytes are verified first; PDF structure, visual evidence, Thai/English text, OCR, clauses, and deterministic requirement rules follow only when needed. No backend, remote database, paid API, or document upload is used.
 
-**Version 0.3.1 reconstructs sentences/requirements before comparing words.** Thai layout spaces and line wraps do not create word changes. Numbers, decimals, units and English word boundaries are preserved. The sentence viewer shows full context, original PDF sources and downloadable reconstructed document text. The existing body-only OCR and pagination-independent alignment remain in use; baseline deletions/replacements are red and revised insertions/replacements yellow. See [sentence flow and actual validation](docs/SENTENCE_FLOW.md) and [body/localization architecture](docs/BODY_LOCALIZATION.md).
+**Version 0.3.2 uses a simple Thai interface with one Settings popup.** Sentences/requirements are reconstructed before comparing words. Thai layout spaces and line wraps do not create word changes. Numbers, decimals, units and English word boundaries are preserved. The sentence viewer shows full context, original PDF sources and downloadable reconstructed document text. The existing body-only OCR and pagination-independent alignment remain in use; baseline deletions/replacements are red and revised insertions/replacements yellow. See [sentence flow and actual validation](docs/SENTENCE_FLOW.md) and [body/localization architecture](docs/BODY_LOCALIZATION.md).
 
 **OpenThai 2.2.1 is primary; Tesseract remains selectable and an optional fallback.** This follows the requested v0.3 default. The browser port remains experimental: official Python parity and manually verified real-corpus accuracy are still unestablished. Reliable native PDF text is preferred to either OCR provider. See [OCR architecture](docs/OCR_ARCHITECTURE.md), [actual benchmark results](docs/BENCHMARK_RESULTS.md), and [limitations](docs/LIMITATIONS.md).
 
@@ -16,7 +16,7 @@ npm run models
 npm run dev
 ```
 
-Open the printed loopback URL. Select baseline/revised PDFs, choose Quick Verify, Standard Comparison, or Deep Analysis, and compare. Binary-identical files terminate before PDF parsing/rendering and OCR. Quick Verify with different bytes reports content equivalence as inconclusive.
+Open the printed loopback URL. The default Thai screen asks for the original and revised PDFs and a single compare action. All customization lives under **ตั้งค่า**, including processing modes, OCR engine, export format and viewer overlays. Technical diagnostics are optional. Binary-identical files terminate before PDF parsing/rendering and OCR. Quick Verify with different bytes reports content equivalence as inconclusive. See [the simplified interface and actual reviewer-reference results](docs/SIMPLE_INTERFACE.md); complete reproduction of the checked document's findings has **not** passed.
 
 The initial dependency installation obtains **public** software/font assets. `npm run models` downloads only the four public models from an immutable revision and verifies official SHA-256 checksums. No document is involved. At runtime every asset is self-hosted on the app's origin. Models are lazy-loaded only if OpenThai is selected and OCR is needed.
 

@@ -1,3 +1,7 @@
+import {
+  ConfigurationSection,
+  useConfiguration,
+} from "../settings/Configuration";
 import { useEffect, useRef, useState } from "react";
 import {
   ChevronLeft,
@@ -27,21 +31,23 @@ export function Viewer(props: {
   );
   return (
     <>
-      <div className="filterbar">
-        <Button
-          variant={view === "logical" ? "default" : "outline"}
-          disabled={!props.result.logical}
-          onClick={() => setView("logical")}
-        >
-          Sentence comparison
-        </Button>
-        <Button
-          variant={view === "pages" ? "default" : "outline"}
-          onClick={() => setView("pages")}
-        >
-          Original PDF views
-        </Button>
-      </div>
+      <ConfigurationSection title="รูปแบบการดูเอกสาร" advanced>
+        <div className="filterbar">
+          <Button
+            variant={view === "logical" ? "default" : "outline"}
+            disabled={!props.result.logical}
+            onClick={() => setView("logical")}
+          >
+            Sentence comparison
+          </Button>
+          <Button
+            variant={view === "pages" ? "default" : "outline"}
+            onClick={() => setView("pages")}
+          >
+            Original PDF views
+          </Button>
+        </div>
+      </ConfigurationSection>
       {view === "logical" && props.result.logical ? (
         <ContentViewer
           result={props.result}
@@ -64,6 +70,7 @@ function PageViewer({
   files: [File, File] | null;
   initialPair?: number;
 }) {
+  const { technical } = useConfiguration();
   const [pair, setPair] = useState(initialPair),
     [zoom, setZoom] = useState(1),
     [mode, setMode] = useState<"side" | "overlay" | "slider">("side"),
@@ -229,70 +236,72 @@ function PageViewer({
   );
   return (
     <>
-      <div className="viewer-toolbar">
-        <div className="segmented">
-          {[
-            [Columns2, "side", "Side by side"],
-            [Layers, "overlay", "Overlay"],
-            [ScanLine, "slider", "Slider"],
-          ].map(([Icon, value, label]) => {
-            const I = Icon as typeof Layers;
-            return (
-              <button
-                key={String(value)}
-                className={mode === value ? "active" : ""}
-                onClick={() => setMode(value as typeof mode)}
-              >
-                <I size={15} />
-                {String(label)}
-              </button>
-            );
-          })}
+      <ConfigurationSection title="ตัวเลือกภาพเอกสาร" advanced>
+        <div className="viewer-toolbar">
+          <div className="segmented">
+            {[
+              [Columns2, "side", "Side by side"],
+              [Layers, "overlay", "Overlay"],
+              [ScanLine, "slider", "Slider"],
+            ].map(([Icon, value, label]) => {
+              const I = Icon as typeof Layers;
+              return (
+                <button
+                  key={String(value)}
+                  className={mode === value ? "active" : ""}
+                  onClick={() => setMode(value as typeof mode)}
+                >
+                  <I size={15} />
+                  {String(label)}
+                </button>
+              );
+            })}
+          </div>
+          <div className="inline">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Zoom out"
+              onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+            >
+              <Minus size={16} />
+            </Button>
+            <span>{Math.round(zoom * 100)}%</span>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Zoom in"
+              onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
+            >
+              <Plus size={16} />
+            </Button>
+          </div>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={highlight}
+              onChange={(e) => setHighlight(e.target.checked)}
+            />
+            Regions
+          </label>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={showMask}
+              onChange={(e) => setShowMask(e.target.checked)}
+            />
+            Pixel mask
+          </label>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={annotations}
+              onChange={(e) => setAnnotations(e.target.checked)}
+            />
+            Annotations
+          </label>
         </div>
-        <div className="inline">
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Zoom out"
-            onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-          >
-            <Minus size={16} />
-          </Button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Zoom in"
-            onClick={() => setZoom((z) => Math.min(3, z + 0.25))}
-          >
-            <Plus size={16} />
-          </Button>
-        </div>
-        <label className="inline">
-          <input
-            type="checkbox"
-            checked={highlight}
-            onChange={(e) => setHighlight(e.target.checked)}
-          />
-          Regions
-        </label>
-        <label className="inline">
-          <input
-            type="checkbox"
-            checked={showMask}
-            onChange={(e) => setShowMask(e.target.checked)}
-          />
-          Pixel mask
-        </label>
-        <label className="inline">
-          <input
-            type="checkbox"
-            checked={annotations}
-            onChange={(e) => setAnnotations(e.target.checked)}
-          />
-          Annotations
-        </label>
-      </div>
+      </ConfigurationSection>
       <div className="pair-navigation">
         <Button
           variant="outline"
@@ -324,34 +333,40 @@ function PageViewer({
         >
           <ChevronRight size={16} />
         </Button>
-        <select
-          aria-label="Filter page change"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="all">All page types</option>
-          {["MODIFIED", "MOVED", "ADDED", "REMOVED", "UNCHANGED"].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        <span className="small muted">
-          Pairing score {(m.confidence * 100).toFixed(1)}%
-          {m.ambiguous ? " · ambiguous" : ""}
-        </span>
+        <ConfigurationSection title="ตัวกรองหน้าเอกสาร" advanced>
+          <select
+            aria-label="Filter page change"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="all">All page types</option>
+            {["MODIFIED", "MOVED", "ADDED", "REMOVED", "UNCHANGED"].map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+        </ConfigurationSection>
+        {technical && (
+          <span className="small muted">
+            Pairing score {(m.confidence * 100).toFixed(1)}%
+            {m.ambiguous ? " · ambiguous" : ""}
+          </span>
+        )}
       </div>
-      {mode !== "side" && (
-        <label className="opacity-control">
-          {mode === "overlay" ? "Revised opacity" : "Reveal revised"}{" "}
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={opacity}
-            onChange={(e) => setOpacity(Number(e.target.value))}
-          />
-          {opacity}%
-        </label>
-      )}
+      <ConfigurationSection title="การซ้อนภาพ" advanced>
+        {mode !== "side" && (
+          <label className="opacity-control">
+            {mode === "overlay" ? "Revised opacity" : "Reveal revised"}{" "}
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={opacity}
+              onChange={(e) => setOpacity(Number(e.target.value))}
+            />
+            {opacity}%
+          </label>
+        )}
+      </ConfigurationSection>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -407,46 +422,48 @@ function PageViewer({
           </div>
         </div>
       </div>
-      <div className="panel viewer-bottom">
-        <span>
-          <b>{m.visual?.exactPixels.toLocaleString() ?? "—"}</b> exact changed
-          pixels · {m.visual?.percentage.toFixed(4) ?? "—"}%
-        </span>
-        <span>
-          {regions.length} regions · tolerant pixels:{" "}
-          {m.visual?.tolerantPixels.toLocaleString() ?? "—"}
-        </span>
-        <div className="inline">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setRegion((r) => Math.max(0, r - 1))}
-            disabled={!region}
-          >
-            Previous region
-          </Button>
+      <ConfigurationSection title="รายละเอียดพิกเซล" advanced>
+        <div className="panel viewer-bottom">
           <span>
-            {regions.length ? region + 1 : 0}/{regions.length}
+            <b>{m.visual?.exactPixels.toLocaleString() ?? "—"}</b> exact changed
+            pixels · {m.visual?.percentage.toFixed(4) ?? "—"}%
           </span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setRegion((r) => Math.min(regions.length - 1, r + 1))
-            }
-            disabled={region >= regions.length - 1}
-          >
-            Next region
-          </Button>
+          <span>
+            {regions.length} regions · tolerant pixels:{" "}
+            {m.visual?.tolerantPixels.toLocaleString() ?? "—"}
+          </span>
+          <div className="inline">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setRegion((r) => Math.max(0, r - 1))}
+              disabled={!region}
+            >
+              Previous region
+            </Button>
+            <span>
+              {regions.length ? region + 1 : 0}/{regions.length}
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setRegion((r) => Math.min(regions.length - 1, r + 1))
+              }
+              disabled={region >= regions.length - 1}
+            >
+              Next region
+            </Button>
+          </div>
         </div>
-      </div>
-      <p className="small muted">
-        Regions use the original exact-comparison raster. Annotation rendering
-        is a separate evidence view and does not change the content comparison.
-        Overlay scroll positions can differ on unequal page dimensions. The
-        optional pixel mask is recomputed at viewer resolution and annotation
-        settings.
-      </p>
+        <p className="small muted">
+          Regions use the original exact-comparison raster. Annotation rendering
+          is a separate evidence view and does not change the content
+          comparison. Overlay scroll positions can differ on unequal page
+          dimensions. The optional pixel mask is recomputed at viewer resolution
+          and annotation settings.
+        </p>
+      </ConfigurationSection>
       <TextEvidence result={result} match={m} />
     </>
   );

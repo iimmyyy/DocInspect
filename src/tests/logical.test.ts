@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { compareLogical, alignDocuments } from "../engine/logical/align";
 import { reconstructDocument } from "../engine/logical/reconstruct";
 import { assessVisual, comparisonStatus } from "../engine/logical/assessment";
-import { normalizeFlow } from "../engine/logical/normalize";
+import { normalizeFlow, clauseStart } from "../engine/logical/normalize";
 import type { PageInfo, PageMatch } from "../types";
 const p = (
   page: number,
@@ -30,6 +30,52 @@ const c = (a: string[], b: string[]) =>
     b.map((s, i) => p(i + 1, s)),
   );
 describe("pagination-independent regression corpus", () => {
+  it("distinctive revised content crosses an exact anchor instead of matching a reused clause number", () => {
+    const r = c(
+      [
+        "1.1 Display brightness maximum 450 cd/m²\n1.2 Unchanged warranty coverage of three years\n1.3 Network adapter Ethernet 1 Gbps",
+      ],
+      [
+        "1.1 Network adapter Ethernet 2 Gbps\n1.2 Unchanged warranty coverage of three years\n1.3 Display brightness maximum 400 cd/m²",
+      ],
+    );
+    const brightness = r.alignments.find((e) =>
+      e.sourceText?.original.includes("brightness"),
+    )!;
+    expect(brightness.sourceText?.revised).toContain("brightness maximum 400");
+    expect(brightness.structuralChanges).toContain("RENUMBERED");
+    expect(brightness.diffs.numbers.original).toContain("450");
+    expect(brightness.diffs.numbers.revised).toContain("400");
+  });
+  it("OCR labels without a gap preserve hierarchy, while quantity continuations remain body text", () => {
+    expect(clauseStart("1.39.10สามารถบันทึกไฟล์")).toMatchObject({
+      canonical: "1.39.10",
+      body: "สามารถบันทึกไฟล์",
+    });
+    expect(clauseStart("๒.๒๗.๑๐มีช่องสำหรับอ่านข้อมูล")).toMatchObject({
+      canonical: "2.27.10",
+    });
+    for (const quantity of [
+      "400 cd/m²",
+      "20 จุดทั้งบนระบบปฏิบัติการ",
+      "1.07 พันล้านสี",
+      "3.50 GHz",
+      "5 เครื่อง",
+      "1 ชุด",
+    ])
+      expect(clauseStart(quantity), quantity).toBeNull();
+    const doc = reconstructDocument([
+      p(
+        1,
+        "5. มีความสว่างไม่น้อยกว่า\n400 cd/m²\n6. รองรับจุดสัมผัส\n20 จุดทั้งบนระบบปฏิบัติการ",
+      ),
+    ]);
+    expect(doc.unitIds.map((id) => doc.nodes[id].clauseIdentifier)).toEqual([
+      "5",
+      "6",
+    ]);
+    expect(doc.nodes[doc.unitIds[0]].normalizedText).toContain("400 cd/m²");
+  });
   it("grouped alignment supports exact many-to-many redistribution", () => {
     const r = c(
       [

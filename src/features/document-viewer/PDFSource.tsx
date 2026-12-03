@@ -1,3 +1,4 @@
+import { useConfiguration } from "../settings/Configuration";
 import { useEffect, useRef, useState } from "react";
 import type { PageInfo } from "../../types";
 import type { DiffOperation } from "../../engine/localization/types";
@@ -30,6 +31,7 @@ function Paper({
   zoom: number;
   selected?: string;
 }) {
+  const { technical } = useConfiguration();
   const target = useRef<HTMLDivElement>(null),
     [rendered, setRendered] = useState(0),
     [error, setError] = useState("");
@@ -97,8 +99,9 @@ function Paper({
   return (
     <div className="source-page">
       <p>
-        {side === "original" ? "Baseline" : "Revised"} · page {page.page} ·{" "}
-        {refs.filter((r) => r.page === page.page).length} source fragments
+        {technical
+          ? `${side === "original" ? "Baseline" : "Revised"} · page ${page.page} · ${refs.filter((r) => r.page === page.page).length} source fragments`
+          : `หน้า ${page.page}`}
       </p>
       {error && <p role="alert">{error}</p>}
       <div className="source-page-inner" style={{ width: `${zoom * 100}%` }}>
@@ -221,7 +224,14 @@ export function PDFSource({
   zoom: number;
   selected?: string;
 }) {
-  const label = side === "original" ? "Baseline" : "Revised",
+  const { technical } = useConfiguration();
+  const label = technical
+      ? side === "original"
+        ? "Baseline"
+        : "Revised"
+      : side === "original"
+        ? "ฉบับเดิม"
+        : "ฉบับใหม่",
     focusPageKey = focusPages.join(","),
     [pdf, setPDF] = useState<OpenPDF | null>(null),
     [error, setError] = useState(""),
@@ -260,7 +270,8 @@ export function PDFSource({
   return (
     <section className="content-source">
       <h3>
-        {label} · pages {shown.map((p) => p.page).join(", ") || "none"}
+        {label} · {technical ? "pages" : "หน้า"}{" "}
+        {shown.map((p) => p.page).join(", ") || "—"}
       </h3>
       <div className="source-navigation">
         <Button
@@ -273,16 +284,18 @@ export function PDFSource({
           ‹
         </Button>
         <label>
-          Source page{" "}
+          {technical ? "Source page" : "เลือกหน้า"}{" "}
           <select
             aria-label={`${label} source page`}
             value={page}
             onChange={(e) => setPage(e.target.value)}
           >
-            <option value="all">All linked source pages</option>
+            <option value="all">
+              {technical ? "All linked source pages" : "ทุกหน้าที่เกี่ยวข้อง"}
+            </option>
             {pages.map((p) => (
               <option value={p.page} key={p.page}>
-                Page {p.page}
+                {technical ? "Page" : "หน้า"} {p.page}
               </option>
             ))}
           </select>

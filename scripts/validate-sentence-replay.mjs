@@ -1,3 +1,4 @@
+import { enableTechnical } from "./browser-controls.mjs";
 // Isolate sentence reconstruction changes using identical, locally saved OCR/source evidence.
 import { chromium } from "playwright";
 import { writeFile } from "node:fs/promises";
@@ -20,6 +21,7 @@ try {
         ? route.continue()
         : route.abort();
     });
+    await enableTechnical(page.context());
     await page.goto(origin);
     await page
       .getByRole("button", { name: "OCR validation lab", exact: true })

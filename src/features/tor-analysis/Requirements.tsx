@@ -1,3 +1,4 @@
+import { ConfigurationSection } from "../settings/Configuration";
 import { useMemo, useState } from "react";
 import { Check, ChevronDown, Search, X, ExternalLink } from "lucide-react";
 import type { ComparisonResult, Finding } from "../../types";
@@ -66,52 +67,55 @@ export function Requirements({
     });
   return (
     <>
-      <div className="filterbar">
-        <label className="search">
-          <Search size={17} />
-          <input
-            aria-label="Search requirement changes"
-            placeholder="Search clauses, requirements, or categories…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <select
-          aria-label="Severity filter"
-          value={severity}
-          onChange={(e) => setSeverity(e.target.value)}
-        >
-          <option value="all">All severities</option>
-          {[
-            "Critical",
-            "High",
-            "Medium",
-            "Low",
-            "Unknown",
-            "Informational",
-          ].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Review filter"
-          value={review}
-          onChange={(e) => setReview(e.target.value)}
-        >
-          <option value="all">All review states</option>
-          {["pending", "accepted", "dismissed"].map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Sort findings"
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-        >
-          <option value="document">Document order</option>
-          <option value="severity">Severity</option>
-        </select>
-      </div>
+      <ConfigurationSection title="การกรองและเรียงข้อกำหนด" advanced>
+        {" "}
+        <div className="filterbar">
+          <label className="search">
+            <Search size={17} />
+            <input
+              aria-label="Search requirement changes"
+              placeholder="Search clauses, requirements, or categories…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <select
+            aria-label="Severity filter"
+            value={severity}
+            onChange={(e) => setSeverity(e.target.value)}
+          >
+            <option value="all">All severities</option>
+            {[
+              "Critical",
+              "High",
+              "Medium",
+              "Low",
+              "Unknown",
+              "Informational",
+            ].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Review filter"
+            value={review}
+            onChange={(e) => setReview(e.target.value)}
+          >
+            <option value="all">All review states</option>
+            {["pending", "accepted", "dismissed"].map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Sort findings"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <option value="document">Document order</option>
+            <option value="severity">Severity</option>
+          </select>
+        </div>
+      </ConfigurationSection>{" "}
       <div
         className="findings-list"
         style={{ maxHeight: "70vh", overflow: "auto" }}
@@ -227,25 +231,28 @@ export function Requirements({
                   <p>
                     <b>Potential impact:</b> {f.impact}
                   </p>
-                  <label className="inline">
-                    <input
-                      type="checkbox"
-                      checked={normalized}
-                      onChange={(e) => setNormalized(e.target.checked)}
-                    />
-                    Normalize whitespace
-                  </label>
-                  <select
-                    aria-label="Diff granularity"
-                    value={level}
-                    onChange={(e) => setLevel(e.target.value as typeof level)}
-                  >
-                    {["word", "character", "line", "paragraph", "clause"].map(
-                      (l) => (
-                        <option key={l}>{l}</option>
-                      ),
-                    )}
-                  </select>
+                  <ConfigurationSection title="รูปแบบการตรวจข้อความ" advanced>
+                    {" "}
+                    <label className="inline">
+                      <input
+                        type="checkbox"
+                        checked={normalized}
+                        onChange={(e) => setNormalized(e.target.checked)}
+                      />
+                      Normalize whitespace
+                    </label>
+                    <select
+                      aria-label="Diff granularity"
+                      value={level}
+                      onChange={(e) => setLevel(e.target.value as typeof level)}
+                    >
+                      {["word", "character", "line", "paragraph", "clause"].map(
+                        (l) => (
+                          <option key={l}>{l}</option>
+                        ),
+                      )}
+                    </select>
+                  </ConfigurationSection>{" "}
                   <pre className="text-diff">
                     {textDiff(
                       f.original?.content ?? "",

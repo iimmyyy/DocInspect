@@ -1,3 +1,4 @@
+import { enableTechnical, configure } from "./browser-controls.mjs";
 import { chromium } from "playwright";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -25,7 +26,9 @@ const attach = async (a, b) => {
     .setInputFiles(path.resolve("benchmarks/private/documents", corpus[b]));
 };
 const result = async (name) => {
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -34,6 +37,7 @@ const result = async (name) => {
   return JSON.parse(await readFile(`${root}/${name}.json`, "utf8"));
 };
 try {
+  await enableTechnical(page.context());
   await page.goto("http://127.0.0.1:5173/");
   await attach("civilBaseline", "civilRevised");
   await page.getByRole("button", { name: /Deep Analysis/ }).click();

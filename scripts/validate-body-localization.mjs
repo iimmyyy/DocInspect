@@ -1,3 +1,4 @@
+import { enableTechnical, configure } from "./browser-controls.mjs";
 // Private local fixtures enter through browser file pickers, never a server route.
 import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -80,6 +81,7 @@ try {
         }),
       ),
     );
+    await enableTechnical(page.context());
     await page.goto(origin);
     await page
       .getByLabel("Baseline document", { exact: true })
@@ -127,7 +129,9 @@ try {
       sampling = false;
       await sampler;
     }
-    await page.getByLabel("Report format").selectOption("json");
+    await configure(page, async () => {
+      await page.getByLabel("Report format").selectOption("json");
+    });
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -311,7 +315,9 @@ try {
       ) ??
       changed[0];
     if (chosen)
-      await page.getByLabel("Selected difference").selectOption(chosen.id);
+      await configure(page, async () => {
+        await page.getByLabel("Selected difference").selectOption(chosen.id);
+      });
     await page
       .locator(".content-source canvas")
       .first()
@@ -329,9 +335,11 @@ try {
       .screenshot({ path: `${dir}/${name}-sources.png` });
     await page.getByLabel("Baseline source page").selectOption("1");
     await page.getByLabel("Revised source page").selectOption("1");
-    await page
-      .getByRole("checkbox", { name: "Show ignored regions", exact: true })
-      .check();
+    await configure(page, async () => {
+      await page
+        .getByRole("checkbox", { name: "Show ignored regions", exact: true })
+        .check();
+    });
     await page.locator(".content-source canvas").nth(1).waitFor();
     await page
       .locator(".content-columns:has(.content-source)")

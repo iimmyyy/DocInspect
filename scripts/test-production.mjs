@@ -1,3 +1,4 @@
+import { enableTechnical, configure } from "./browser-controls.mjs";
 import { chromium } from "playwright";
 import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
@@ -36,6 +37,7 @@ const report = {
   requests,
 };
 try {
+  await enableTechnical(page.context());
   await page.goto(report.origin);
   await page.screenshot({
     path: `benchmarks/results/${artifactPrefix}-desktop.png`,
@@ -86,7 +88,9 @@ try {
       exact: true,
     })
     .waitFor({ timeout: 120000 });
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [logicalDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -110,9 +114,11 @@ try {
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
     .click();
-  await page
-    .getByLabel("Logical alignment", { exact: true })
-    .selectOption(entry.id);
+  await configure(page, async () => {
+    await page
+      .getByLabel("Logical alignment", { exact: true })
+      .selectOption(entry.id);
+  });
   await page.waitForFunction(
     () => document.querySelectorAll(".content-source canvas").length === 3,
   );

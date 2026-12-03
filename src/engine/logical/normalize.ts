@@ -1,4 +1,4 @@
-import { sha256 } from "@noble/hashes/sha256";
+﻿import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
 export const fingerprint = (s: string) =>
   bytesToHex(sha256(new TextEncoder().encode(s)));
@@ -23,13 +23,17 @@ export function joinFlow(a: string, b: string): string {
 export const clauseNumber = (s: string) =>
   s.replace(/[๐-๙]/g, (c) => String(c.charCodeAt(0) - 0xe50));
 export function clauseStart(s: string) {
-  const m = s.match(/^\s*([0-9๐-๙]+(?:\.[0-9๐-๙]+)*)(?:[.)])?\s+(.+)$/);
+  // OCR sometimes omits the gap after a hierarchical label. Accept that form
+  // only before Thai prose; a decimal followed by a technical unit is a value.
+  const m =
+    s.match(/^\s*([0-9๐-๙]+(?:\.[0-9๐-๙]+)*)(?:[.)])?\s+(.+)$/) ??
+    s.match(/^\s*([0-9๐-๙]+(?:\.[0-9๐-๙]+)+)[.)]?\s*(?=[ก-๎])(.+)$/);
+  const unit =
+    /^(?:cores?\b|GHz\b|MHz\b|GB\b|TB\b|mm\b|cm\b|kg\b|cd\/m|MPa\b|Pa\b|Hz\b|ms\b|V\b|W\b|%|เครื่อง(?:\s|$)|ชุด(?:\s|$)|ตัว(?:\s|$)|อัน(?:\s|$)|ชิ้น(?:\s|$)|จุด(?:\s|$|ทั้ง|พร้อม)|บาท(?:\s|$)|พันล้านสี|กิโลกรัม|มิลลิวินาที|มิลลิเมตร|เมตร)/i;
   if (
     m &&
     !(m[1].includes(".") && /^เครื่อง(?:\s|$)/.test(m[2])) &&
-    /^(?:cores?\b|GHz\b|MHz\b|GB\b|TB\b|mm\b|cm\b|kg\b|V\b|W\b|%|เครื่อง(?:\s|$)|บาท(?:\s|$)|กิโลกรัม|เมตร)/i.test(
-      m[2],
-    )
+    unit.test(m[2])
   )
     return null;
   return m

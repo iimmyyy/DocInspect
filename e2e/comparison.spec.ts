@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { configure, openSettings } from "./fixtures";
+import { test, expect, type Page } from "./fixtures";
 import path from "node:path";
 const fixture = (name: string) =>
   path.resolve(`fixtures/generated/${name}.pdf`);
@@ -34,7 +35,9 @@ test("renamed identical PDFs stop before PDF rendering and OCR with no document 
     if (!["GET", "HEAD"].includes(req.method())) writes.push(req.url());
   });
   await upload(page, "baseline", "renamed-identical");
-  await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  await configure(page, async () => {
+    await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  });
   await start(page);
   await expect(
     page.getByText(
@@ -57,7 +60,9 @@ test("same-size actual byte modification remains inconclusive in Quick Verify", 
   page,
 }) => {
   await upload(page, "baseline", "changed-number");
-  await page.getByRole("button", { name: /Quick Verify/ }).click();
+  await configure(page, async () => {
+    await page.getByRole("button", { name: /Quick Verify/ }).click();
+  });
   await start(page);
   await expect(
     page.getByRole("heading", { name: "INCONCLUSIVE", exact: true }),
@@ -83,7 +88,9 @@ test("changed numeric requirements produce source evidence, review decisions, an
   page,
 }) => {
   await upload(page, "baseline", "changed-number");
-  await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  await configure(page, async () => {
+    await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  });
   await start(page);
   await expect(
     page.getByRole("heading", { name: "CONTENT DIFFERENCES DETECTED" }),
@@ -96,7 +103,9 @@ test("changed numeric requirements produce source evidence, review decisions, an
     .getByRole("button", { name: "Accept", exact: true })
     .first()
     .click();
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -186,10 +195,16 @@ test("OpenThai initialization failure falls back locally and records the actual 
     }),
   );
   await upload(page, "baseline", "scanned");
-  await page.getByRole("button", { name: /Deep Analysis/ }).click();
-  await page.getByLabel("Comparison OCR engine").selectOption("openthai");
+  await configure(page, async () => {
+    await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  });
+  await configure(page, async () => {
+    await page.getByLabel("Comparison OCR engine").selectOption("openthai");
+  });
   await start(page);
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -206,10 +221,14 @@ test("Thai requirement PDF and Excel reports preserve source text", async ({
   page,
 }) => {
   await upload(page, "baseline", "thai");
-  await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  await configure(page, async () => {
+    await page.getByRole("button", { name: /Deep Analysis/ }).click();
+  });
   await start(page);
   for (const format of ["pdf", "xlsx"]) {
-    await page.getByLabel("Report format").selectOption(format);
+    await configure(page, async () => {
+      await page.getByLabel("Report format").selectOption(format);
+    });
     const [d] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -259,11 +278,17 @@ test("the evidence viewer exposes a real pixel mask and text differences", async
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Original PDF views", exact: true })
-    .click();
+  await configure(page, async () => {
+    await page
+      .getByRole("button", { name: "Original PDF views", exact: true })
+      .click();
+  });
   await expect(page.locator("canvas")).toHaveCount(2);
-  await page.getByRole("checkbox", { name: "Pixel mask", exact: true }).check();
+  await configure(page, async () => {
+    await page
+      .getByRole("checkbox", { name: "Pixel mask", exact: true })
+      .check();
+  });
   await expect(page.locator(".pixel-mask-layer canvas")).toHaveCount(1);
   await expect(
     page.getByRole("heading", { name: "Page text evidence" }),
@@ -273,8 +298,12 @@ test("the evidence viewer exposes a real pixel mask and text differences", async
 test("local history retains result records and keeps original PDFs absent by default", async ({
   page,
 }) => {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
-  await page.getByRole("checkbox", { name: /Save comparison history/ }).check();
+  await openSettings(page);
+  await configure(page, async () => {
+    await page
+      .getByRole("checkbox", { name: /Save comparison history/ })
+      .check();
+  });
   await page.getByRole("button", { name: /^New comparison/ }).click();
   await upload(page, "baseline", "renamed-identical");
   await start(page);

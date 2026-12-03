@@ -1,3 +1,4 @@
+import { enableTechnical } from "./browser-controls.mjs";
 // Replays only diff/source mapping on real saved evidence; never reuses timings as fresh inference measurements.
 import { chromium } from "playwright";
 import { writeFile } from "node:fs/promises";
@@ -18,6 +19,7 @@ try {
         ? route.continue()
         : route.abort();
     });
+    await enableTechnical(page.context());
     await page.goto(origin);
     await page
       .getByRole("button", { name: "OCR validation lab", exact: true })

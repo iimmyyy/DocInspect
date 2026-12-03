@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { configure, openSettings, closeSettings } from "./fixtures";
+import { test, expect, type Page } from "./fixtures";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ComparisonResult } from "../src/types";
@@ -15,6 +16,7 @@ async function attach(page: Page, a: string, b: string) {
     .setInputFiles(fixture(b));
 }
 async function run(page: Page) {
+  await closeSettings(page);
   await page
     .getByRole("button", { name: "Compare documents", exact: true })
     .click();
@@ -23,7 +25,9 @@ async function run(page: Page) {
       name: /^(CONTENT DIFFERENCES DETECTED|NO CONTENT DIFFERENCES DETECTED|INCONCLUSIVE|PROCESSING ERROR)$/,
     }),
   ).toBeVisible({ timeout: 120000 });
-  await page.getByLabel("Report format").selectOption("json");
+  await configure(page, async () => {
+    await page.getByLabel("Report format").selectOption("json");
+  });
   const [d] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Export report", exact: true }).click(),
@@ -38,9 +42,11 @@ test("numeric overlays paint only 16/32, preserve GB, and stay registered across
   page,
 }) => {
   await attach(page, "word-numeric-base", "word-numeric-revised");
-  await expect(page.getByLabel("Comparison OCR engine")).toHaveValue(
-    "openthai",
-  );
+  await configure(page, async () => {
+    await expect(page.getByLabel("Comparison OCR engine")).toHaveValue(
+      "openthai",
+    );
+  });
   const r = await run(page),
     ops = r.logical!.alignments.flatMap((e) => e.operations ?? []),
     op = ops.find((o) => o.originalText === "16" && o.revisedText === "32")!;
@@ -54,11 +60,16 @@ test("numeric overlays paint only 16/32, preserve GB, and stay registered across
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
     .click();
-  await page.getByLabel("Selected difference").selectOption(op.id);
+  await configure(page, async () => {
+    await page.getByLabel("Selected difference").selectOption(op.id);
+  });
   await expect(page.locator(".content-source canvas")).toHaveCount(2);
-  await expect(
-    page.getByRole("checkbox", { name: "Show differences", exact: true }),
-  ).toBeChecked();
+  await configure(page, async () => {
+    await expect(
+      page.getByRole("checkbox", { name: "Show differences", exact: true }),
+    ).toBeChecked();
+  });
+  await openSettings(page);
   for (const label of [
     "Show original annotations",
     "Show ignored regions",
@@ -68,6 +79,7 @@ test("numeric overlays paint only 16/32, preserve GB, and stay registered across
     await expect(
       page.getByRole("checkbox", { name: label, exact: true }),
     ).not.toBeChecked();
+  await closeSettings(page);
   expect(
     await page
       .locator(".matched-fragment-box,.ocr-debug-box,.ignored-region")
@@ -130,15 +142,21 @@ test("numeric overlays paint only 16/32, preserve GB, and stay registered across
         ).join(""),
       );
   const originalHash = await pixelHash();
-  await page
-    .getByRole("checkbox", { name: "Show differences", exact: true })
-    .uncheck();
+  await configure(page, async () => {
+    await page
+      .getByRole("checkbox", { name: "Show differences", exact: true })
+      .uncheck();
+  });
   expect(await pixelHash()).toBe(originalHash);
   await expect(page.locator(".diff-highlight")).toHaveCount(0);
-  await page
-    .getByRole("checkbox", { name: "Show differences", exact: true })
-    .check();
-  await page.getByLabel("Viewer zoom").selectOption("1.5");
+  await configure(page, async () => {
+    await page
+      .getByRole("checkbox", { name: "Show differences", exact: true })
+      .check();
+  });
+  await configure(page, async () => {
+    await page.getByLabel("Viewer zoom").selectOption("1.5");
+  });
   await expect(page.locator(".content-source canvas").first()).toHaveJSProperty(
     "width",
     Math.ceil(r.original!.pages[0].width * 2.25),
@@ -197,7 +215,9 @@ test("Thai edits use the removed word and inserted repeated occurrence, with no 
   await page
     .getByRole("button", { name: "Document viewer", exact: true })
     .click();
-  await page.getByLabel("Selected difference").selectOption(inserted.id);
+  await configure(page, async () => {
+    await page.getByLabel("Selected difference").selectOption(inserted.id);
+  });
   await expect(page.locator(".content-source canvas")).toHaveCount(2);
   await expect(page.locator(".matched-fragment-box")).toHaveCount(0);
   await page.screenshot({
@@ -236,6 +256,7 @@ test("manual body rectangles bind to the file hash and alter actual native body 
   page,
 }) => {
   await attach(page, "baseline", "changed-number");
+  await openSettings(page);
   await page
     .getByRole("button", { name: "Review body regions", exact: true })
     .click();
@@ -243,8 +264,9 @@ test("manual body rectangles bind to the file hash and alter actual native body 
     timeout: 30000,
   });
   await page.getByLabel("Draw layout region").selectOption("body");
-  const svg = page.getByLabel("Editable body regions"),
-    b = (await svg.boundingBox())!;
+  const svg = page.getByLabel("Editable body regions");
+  await svg.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const b = (await svg.boundingBox())!;
   await page.mouse.move(
     b.x + (b.width * 40) / 595,
     b.y + (b.height * 60) / 842,

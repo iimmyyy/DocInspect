@@ -6,6 +6,11 @@ import { SourceRegionComparator } from "../../engine/visual/regions";
 import { EngineWorker } from "../../workers/client";
 import { Button } from "../../components/ui/button";
 import { PDFSource, type OverlayOptions } from "./PDFSource";
+import {
+  SentenceComparison,
+  ReconstructedDocumentText,
+} from "./SentenceComparison";
+import { TEXT_POLICY } from "../../engine/logical/normalize";
 export function ContentViewer({
   result,
   files,
@@ -142,6 +147,17 @@ export function ContentViewer({
     <>
       <section className="panel logical-detail">
         <h2>Content-linked comparison</h2>
+        <p className="small">
+          Compare reconstructed sentences and requirements first, then inspect
+          changed words and their PDF sources.
+        </p>
+        {model.textPolicy !== TEXT_POLICY && (
+          <p className="notice amber">
+            This saved result predates sentence-first Thai spacing
+            normalization. Re-run with the original PDFs to compare
+            reconstructed sentences.
+          </p>
+        )}
         <label>
           Logical alignment{" "}
           <select
@@ -341,6 +357,10 @@ export function ContentViewer({
             Review: {r}
           </p>
         ))}
+        <SentenceComparison entry={entry} selected={active?.id} />
+        {model.textPolicy === TEXT_POLICY && (
+          <ReconstructedDocumentText model={model} />
+        )}
         <details>
           <summary>Fine text evidence and raw source provenance</summary>
           <div className="logical-value-grid">

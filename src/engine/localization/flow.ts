@@ -1,5 +1,5 @@
 import type { LogicalNode } from "../logical/types";
-import { clauseStart, joinFlow } from "../logical/normalize";
+import { clauseStart, joinFlow, thaiJoin } from "../logical/normalize";
 import type { TextSourceSlice } from "./types";
 import { graphemes } from "./text";
 export function sourceFlow(spans: LogicalNode[], stripIdentifier = false) {
@@ -36,22 +36,25 @@ export function sourceFlow(spans: LogicalNode[], stripIdentifier = false) {
       trimmed = source.trim();
     if (!trimmed) return;
     const leading = source.indexOf(trimmed),
-      joined = joinFlow(text, trimmed);
-    if (text && joined.length > text.length + trimmed.length) text += " ";
+      visible = trimmed.replace(/[\u200b\ufeff]/g, ""),
+      joined = joinFlow(text, visible);
+    if (text && joined.length > text.length + visible.length) text += " ";
     let whitespace: { start: number; end: number } | null = null;
     for (const g of graphemes(trimmed)) {
+      if (/^[\u200b\ufeff]+$/.test(g.text)) continue;
       if (/^\s+$/u.test(g.text)) {
         if (!whitespace) whitespace = { start: g.start, end: g.end };
         else whitespace.end = g.end;
         continue;
       }
       if (whitespace) {
-        add(
-          " ",
-          span.id,
-          bodyOffset + leading + whitespace.start,
-          bodyOffset + leading + whitespace.end,
-        );
+        if (!thaiJoin(text, g.key))
+          add(
+            " ",
+            span.id,
+            bodyOffset + leading + whitespace.start,
+            bodyOffset + leading + whitespace.end,
+          );
         whitespace = null;
       }
       add(

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { compareLogical } from "../engine/logical/align";
+import { sentenceRanges } from "../engine/logical/sentences";
 import { graphemes, alignLocalizedText } from "../engine/localization/text";
 import { forceAlignCTC, ctcLocations } from "../engine/localization/ctc";
 import type { LocatedText } from "../engine/localization/types";
@@ -62,6 +63,162 @@ const changed = (a: string, b: string) =>
   compareLogical([page(1, a)], [page(1, b)])
     .alignments.flatMap((e) => e.operations ?? [])
     .filter((o) => o.type !== "EQUAL");
+describe("sentence-first comparison and Thai layout spacing", () => {
+  it("keeps numbered clause labels attached to their sentence", () => {
+    const ranges = sentenceRanges("3. Equipment required. RAM 16 GB required.");
+    expect(ranges.map((s) => s.text)).toEqual([
+      "3. Equipment required.",
+      "RAM 16 GB required.",
+    ]);
+    expect(ranges[0].start).toBe(0);
+  });
+  it("does not create sentences from dot leaders, decimals or protected abbreviations", () => {
+    const text = "4.1 จำนวน......... 1 ชุด ระดับ....... 2 ใช้ภายใน 30 วัน";
+    expect(sentenceRanges(text).map((s) => s.text)).toEqual([text]);
+    const ranges = sentenceRanges(
+      "4.1 Use e.g. RAM 16 GB at 3.50 V. Delivery 30 days.",
+    );
+    expect(ranges.map((s) => s.text)).toEqual([
+      "4.1 Use e.g. RAM 16 GB at 3.50 V.",
+      "Delivery 30 days.",
+    ]);
+    expect(ranges[1].start).toBe("4.1 Use e.g. RAM 16 GB at 3.50 V. ".length);
+  });
+  it("ignores Thai word gaps, intra-word gaps, NBSP and repeated spaces", () => {
+    expect(
+      changed(
+        "4.1 หน่วย ความ จำ ต้อง มี RAM 16 GB",
+        "4.1 หน่วยความจำต้องมี RAM 16 GB",
+      ),
+    ).toHaveLength(0);
+    expect(
+      changed("4.1 ประ\u00a0สิทธิ\tภาพ ต้อง ดี", "4.1 ประสิทธิภาพต้องดี"),
+    ).toHaveLength(0);
+  });
+  it("joins Thai line wraps across different pages before comparison", () => {
+    const r = compareLogical(
+      [page(1, "4.1 เครื่อง ต้อง"), page(2, "มี ความเร็ว 3.50 GHz")],
+      [page(8, "4.1 เครื่องต้องมีความเร็ว 3.50 GHz")],
+    );
+    expect(r.summary.status).toBe("UNCHANGED");
+    expect(
+      r.alignments
+        .flatMap((e) => e.operations ?? [])
+        .filter((o) => o.type !== "EQUAL"),
+    ).toHaveLength(0);
+  });
+  it("retains raw numeric offsets after ignoring Thai spaces", () => {
+    const a = "4.1 หน่วย ความ จำ RAM 16 GB",
+      b = "4.1 หน่วยความจำ RAM 32 GB";
+    const ops = changed(a, b);
+    expect(ops).toHaveLength(1);
+    expect(ops[0].originalText).toBe("16");
+    expect(ops[0].revisedText).toBe("32");
+    expect(ops[0].originalSources[0].start).toBe(a.indexOf("16"));
+    expect(
+      ops[0].originalRegions.every(
+        (r) => r.start >= a.indexOf("16") && r.end <= a.indexOf("16") + 2,
+      ),
+    ).toBe(true);
+  });
+  it("preserves meaningful English word boundaries and separate numbers", () => {
+    expect(
+      changed("4.1 data base service", "4.1 database service").length,
+    ).toBeGreaterThan(0);
+    expect(
+      changed("4.1 จำนวน 1 6 ชุด", "4.1 จำนวน 16 ชุด").length,
+    ).toBeGreaterThan(0);
+  });
+  it("retains punctuation/character recognition errors as reviewable differences", () => {
+    expect(
+      changed("4.1 การเชื,อมต่อ", "4.1 การเชื่อมต่อ").length,
+    ).toBeGreaterThan(0);
+  });
+  it("preserves decimal points, values, units and Thai numerals", () => {
+    for (const [a, b] of [
+      ["450 cd/m²", "400 cd/m²"],
+      ["3.3 ms", "5 ms"],
+      ["3.50 GHz", "350 GHz"],
+      ["16 GB", "16 MB"],
+      ["๓.๓ วินาที", "๕ วินาที"],
+    ])
+      expect(changed("4.1 " + a, "4.1 " + b).length).toBeGreaterThan(0);
+  });
+  it("anchors equal sentences before refining the changed sentence", () => {
+    const r = compareLogical(
+      [
+        page(
+          1,
+          "4.1 Equipment is required. RAM 16 GB is required. Delivery 30 days.",
+        ),
+      ],
+      [
+        page(
+          1,
+          "4.1 Equipment is required. RAM 32 GB is required. Delivery 30 days.",
+        ),
+      ],
+    );
+    const entry = r.alignments[0];
+    expect(entry.sentences?.map((s) => s.type)).toEqual([
+      "EQUAL",
+      "REPLACE",
+      "EQUAL",
+    ]);
+    expect(
+      entry.operations
+        ?.filter((o) => o.type !== "EQUAL")
+        .map((o) => [o.originalText, o.revisedText]),
+    ).toEqual([["16", "32"]]);
+  });
+  it("localizes an inserted repeated sentence using sequence context", () => {
+    const a = "4.1 Alpha text. Repeat this sentence. Omega sentence.",
+      b =
+        "4.1 Alpha text. Repeat this sentence. Repeat this sentence. Omega sentence.";
+    const ops = changed(a, b);
+    expect(
+      ops.every((o) => o.type === "INSERT" && !o.originalRegions.length),
+    ).toBe(true);
+    expect(ops.map((o) => o.revisedText).join("")).toContain(
+      "Repeat this sentence.",
+    );
+    expect(ops[0].revisedSources[0].start).toBe(b.lastIndexOf("Repeat"));
+  });
+  it("keeps punctuation changes visible when sentence boundaries merge", () => {
+    const ops = changed(
+      "4.1 Equipment is required. Delivery is included.",
+      "4.1 Equipment is required Delivery is included.",
+    );
+    expect(ops.map((o) => o.originalText).join("")).toBe(".");
+  });
+  it("ignores zero-width layout spaces while retaining source offsets", () => {
+    expect(
+      changed(
+        "4.1 เครื่อง\u200bคอมพิวเตอร์ RAM 16 GB",
+        "4.1 เครื่องคอมพิวเตอร์ RAM 16 GB",
+      ),
+    ).toHaveLength(0);
+    const wrapped = compareLogical(
+      [page(1, "4.1 เครื่อง\u200b"), page(2, "\u200bคอมพิวเตอร์ RAM 16 GB")],
+      [page(1, "4.1 เครื่องคอมพิวเตอร์ RAM 16 GB")],
+    );
+    expect(
+      wrapped.alignments
+        .flatMap((e) => e.operations ?? [])
+        .filter((o) => o.type !== "EQUAL"),
+    ).toHaveLength(0);
+  });
+  it("keeps hierarchical scopes stable across Thai spacing variations", () => {
+    const r = compareLogical(
+      [page(1, "4.1 เครื่อง คอมพิวเตอร์\n4.1.1 หน่วย ความ จำ RAM 16 GB")],
+      [page(1, "4.1 เครื่องคอมพิวเตอร์\n4.1.1 หน่วยความจำ RAM 16 GB")],
+    );
+    expect(r.summary.status).toBe("UNCHANGED");
+    expect(r.alignments.every((e) => e.contentChange === "UNCHANGED")).toBe(
+      true,
+    );
+  });
+});
 describe("precise diff/source offset regressions", () => {
   it("inserts one Thai word and gives no baseline highlight", () => {
     const ops = changed("4.1 ต้องส่งเอกสาร", "4.1 ต้องส่งสำเนาเอกสาร");

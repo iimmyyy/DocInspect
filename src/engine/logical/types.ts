@@ -84,6 +84,7 @@ export interface FineDifferences {
   complete: boolean;
 }
 export interface ContentAlignment {
+  sentences?: import("./sentences").SentencePair[];
   sourceText?: { original: string; revised: string };
   operations?: import("../localization/types").DiffOperation[];
   visual?: import("../visual/regions").RegionEvidence;
@@ -113,6 +114,7 @@ export interface ContentAlignment {
   diffs: FineDifferences;
 }
 export interface ContentComparison {
+  textPolicy?: string;
   durationMs?: number;
   original: LogicalDocument;
   revised: LogicalDocument;

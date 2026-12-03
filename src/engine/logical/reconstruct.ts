@@ -447,10 +447,9 @@ export function reconstructDocument(
         " / " +
         (parent?.canonicalIdentifier ?? "root") +
         " / " +
-        (parent?.spanIds
-          .map((id) => model.nodes[id].rawText)
-          .join(" ")
-          .slice(0, 100) ?? "");
+        normalizeFlow(
+          parent?.spanIds.map((id) => model.nodes[id].rawText).join(" ") ?? "",
+        ).slice(0, 100);
       clause = make(
         "clause",
         parent?.id ?? section.id,

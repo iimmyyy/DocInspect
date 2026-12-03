@@ -145,6 +145,7 @@ export function summaryLines(r: ComparisonResult): string[] {
     `Date/time: ${r.timestamp}`,
     `Status: ${r.status}`,
     `Comparison basis: ${r.settings.comparisonBasis ?? "visual (legacy)"}`,
+    `Text comparison policy: ${r.logical?.textPolicy ?? "legacy spacing/word comparison"}. Sentences/requirements are reconstructed before word differences; original source text is retained.`,
     `Text processing scope: ${r.settings.processingScope ?? "all (legacy)"}. Body layout UNKNOWN regions remain included for review. Difference coordinates are PDF-space; approximate/unavailable localization is not drawn as precise.`,
     `Localized body operations: ${differences(r).length}; exact ${differences(r).filter((o) => o.localizationQuality === "exact").length}, aligned ${differences(r).filter((o) => o.localizationQuality === "aligned").length}, unavailable ${differences(r).filter((o) => o.localizationQuality === "unavailable").length}; NEEDS_REVIEW ${differences(r).filter((o) => o.reviewStatus === "NEEDS_REVIEW").length}. EQUAL operations are never painted.`,
     ...[r.original, r.revised].flatMap(

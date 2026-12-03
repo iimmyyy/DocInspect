@@ -211,6 +211,39 @@ export function parseResults(json: string): ComparisonResult[] {
             )
           )
             throw new Error("Invalid localized difference evidence.");
+          if (e.sentences !== undefined) {
+            const validRange = (
+              range: import("../engine/logical/sentences").SentenceRange | null,
+              side: "original" | "revised",
+            ) =>
+              range === null ||
+              (!!range &&
+                typeof range.text === "string" &&
+                Number.isInteger(range.start) &&
+                Number.isInteger(range.end) &&
+                Number.isInteger(range.count) &&
+                range.count > 0 &&
+                range.start >= 0 &&
+                range.end >= range.start &&
+                typeof e.sourceText?.[side] === "string" &&
+                e.sourceText[side].slice(range.start, range.end) ===
+                  range.text);
+            const ids = new Set(e.operations.map((o) => o.id));
+            if (
+              !Array.isArray(e.sentences) ||
+              e.sentences.some(
+                (s) =>
+                  !s ||
+                  typeof s.id !== "string" ||
+                  !["EQUAL", "REPLACE", "INSERT", "DELETE"].includes(s.type) ||
+                  !Array.isArray(s.operationIds) ||
+                  !s.operationIds.every((id) => ids.has(id)) ||
+                  !validRange(s.original, "original") ||
+                  !validRange(s.revised, "revised"),
+              )
+            )
+              throw new Error("Invalid reconstructed sentence evidence.");
+          }
         }
       }
     }

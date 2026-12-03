@@ -1,7 +1,8 @@
 import { diffArrays } from "diff";
 import type { PageInfo } from "../../types";
 import type { ContentAlignment, LogicalDocument } from "../logical/types";
-import { fingerprint, joinFlow } from "../logical/normalize";
+import { fingerprint, joinFlow, normalizeFlow } from "../logical/normalize";
+import { sentenceBlocks } from "../logical/sentences";
 import { graphemes } from "./text";
 import { sourceFlow } from "./flow";
 import {
@@ -33,8 +34,8 @@ export function meaningfulTokens(text: string): Token[] {
   );
 }
 export const sameTokens = (a: string, b: string) => {
-  const x = meaningfulTokens(a),
-    y = meaningfulTokens(b);
+  const x = meaningfulTokens(normalizeFlow(a)),
+    y = meaningfulTokens(normalizeFlow(b));
   return x.length === y.length && x.every((t, i) => t.key === y[i].key);
 };
 function flow(d: LogicalDocument, ids: string[]) {
@@ -219,14 +220,7 @@ export function localizedDifferences(
   revisedPages: PageInfo[] = [],
 ): DiffOperation[] {
   const a = flow(original, entry.originalIds),
-    b = flow(revised, entry.revisedIds),
-    at = meaningfulTokens(a.text),
-    bt = meaningfulTokens(b.text),
-    changes = diffArrays(
-      at.map((t) => t.key),
-      bt.map((t) => t.key),
-      { timeout: 2000 },
-    );
+    b = flow(revised, entry.revisedIds);
   entry.sourceText = { original: a.text, revised: b.text };
   const operations: DiffOperation[] = [];
   const add = (
@@ -375,109 +369,157 @@ export function localizedDifferences(
     }
     flush();
   };
-  if (!changes) {
-    add("REPLACE", 0, a.text.length, 0, b.text.length);
-    return operations;
-  }
-  let ai = 0,
-    bi = 0,
-    pa = -1,
-    pb = -1;
-  const flush = () => {
-    if (pa < 0) return;
-    const a0 = at[pa]?.start ?? a.text.length,
-      a1 = ai > pa ? at[ai - 1].end : a0,
-      b0 = bt[pb]?.start ?? b.text.length,
-      b1 = bi > pb ? bt[bi - 1].end : b0;
-    const left = at.slice(pa, ai),
-      right = bt.slice(pb, bi);
-    if (!left.length || !right.length || left.length * right.length > 20000) {
-      refine(a0, a1, b0, b1);
-    } else {
-      // Pair like token categories before character refinement. A removed word
-      // beside a changed number must not become one misleading replacement.
-      const category = (t: Token) =>
-        /^\p{N}/u.test(t.key)
-          ? "number"
-          : /\p{L}/u.test(t.key)
-            ? "word"
-            : "punctuation";
-      const width = right.length + 1;
-      const costs = new Float64Array((left.length + 1) * width);
-      const trace = new Uint8Array(costs.length);
-      for (let i = 1; i <= left.length; i++) {
-        costs[i * width] = i;
-        trace[i * width] = 1;
-      }
-      for (let j = 1; j <= right.length; j++) {
-        costs[j] = j;
-        trace[j] = 2;
-      }
-      for (let i = 1; i <= left.length; i++)
-        for (let j = 1; j <= right.length; j++) {
-          const k = i * width + j;
-          const pair =
-            costs[k - width - 1] +
-            (category(left[i - 1]) === category(right[j - 1]) ? 0.6 : 2.1);
-          const del = costs[k - width] + 1,
-            ins = costs[k - 1] + 1;
-          costs[k] = Math.min(pair, del, ins);
-          trace[k] = pair <= del && pair <= ins ? 0 : del <= ins ? 1 : 2;
+  const compareWords = (
+    aStart: number,
+    aEnd: number,
+    bStart: number,
+    bEnd: number,
+  ) => {
+    const at = meaningfulTokens(a.text.slice(aStart, aEnd)).map((t) => ({
+        ...t,
+        start: t.start + aStart,
+        end: t.end + aStart,
+      })),
+      bt = meaningfulTokens(b.text.slice(bStart, bEnd)).map((t) => ({
+        ...t,
+        start: t.start + bStart,
+        end: t.end + bStart,
+      }));
+    const changes = diffArrays(
+      at.map((t) => t.key),
+      bt.map((t) => t.key),
+      { timeout: 2000 },
+    );
+    if (!changes) {
+      add(
+        aEnd > aStart ? (bEnd > bStart ? "REPLACE" : "DELETE") : "INSERT",
+        aStart,
+        aEnd,
+        bStart,
+        bEnd,
+      );
+      return;
+    }
+    let ai = 0,
+      bi = 0,
+      pa = -1,
+      pb = -1;
+    const flush = () => {
+      if (pa < 0) return;
+      const a0 = at[pa]?.start ?? aEnd,
+        a1 = ai > pa ? at[ai - 1].end : a0,
+        b0 = bt[pb]?.start ?? bEnd,
+        b1 = bi > pb ? bt[bi - 1].end : b0;
+      const left = at.slice(pa, ai),
+        right = bt.slice(pb, bi);
+      if (!left.length || !right.length || left.length * right.length > 20000) {
+        refine(a0, a1, b0, b1);
+      } else {
+        // Pair like token categories before character refinement. A removed word
+        // beside a changed number must not become one misleading replacement.
+        const category = (t: Token) =>
+          /^\p{N}/u.test(t.key)
+            ? "number"
+            : /\p{L}/u.test(t.key)
+              ? "word"
+              : "punctuation";
+        const width = right.length + 1;
+        const costs = new Float64Array((left.length + 1) * width);
+        const trace = new Uint8Array(costs.length);
+        for (let i = 1; i <= left.length; i++) {
+          costs[i * width] = i;
+          trace[i * width] = 1;
         }
-      const steps: { x: number; y: number; kind: number }[] = [];
-      let x = left.length,
-        y = right.length;
-      while (x || y) {
-        const kind = trace[x * width + y];
-        steps.push({ x, y, kind });
-        if (kind !== 2) x--;
-        if (kind !== 1) y--;
+        for (let j = 1; j <= right.length; j++) {
+          costs[j] = j;
+          trace[j] = 2;
+        }
+        for (let i = 1; i <= left.length; i++)
+          for (let j = 1; j <= right.length; j++) {
+            const k = i * width + j;
+            const pair =
+              costs[k - width - 1] +
+              (category(left[i - 1]) === category(right[j - 1]) ? 0.6 : 2.1);
+            const del = costs[k - width] + 1,
+              ins = costs[k - 1] + 1;
+            costs[k] = Math.min(pair, del, ins);
+            trace[k] = pair <= del && pair <= ins ? 0 : del <= ins ? 1 : 2;
+          }
+        const steps: { x: number; y: number; kind: number }[] = [];
+        let x = left.length,
+          y = right.length;
+        while (x || y) {
+          const kind = trace[x * width + y];
+          steps.push({ x, y, kind });
+          if (kind !== 2) x--;
+          if (kind !== 1) y--;
+        }
+        const ordered = steps.reverse();
+        for (let index = 0; index < ordered.length; index++) {
+          const step = ordered[index];
+          const l = left[step.x - 1],
+            r = right[step.y - 1];
+          const ls = left[step.x]?.start ?? a1,
+            rs = right[step.y]?.start ?? b1;
+          if (step.kind === 1) {
+            let end = l.end;
+            while (ordered[index + 1]?.kind === 1)
+              end = left[ordered[++index].x - 1].end;
+            add("DELETE", l.start, end, rs, rs);
+          } else if (step.kind === 2) {
+            let end = r.end;
+            while (ordered[index + 1]?.kind === 2)
+              end = right[ordered[++index].y - 1].end;
+            add("INSERT", ls, ls, r.start, end);
+          } else refine(l.start, l.end, r.start, r.end);
+        }
       }
-      const ordered = steps.reverse();
-      for (let index = 0; index < ordered.length; index++) {
-        const step = ordered[index];
-        const l = left[step.x - 1],
-          r = right[step.y - 1];
-        const ls = left[step.x]?.start ?? a1,
-          rs = right[step.y]?.start ?? b1;
-        if (step.kind === 1) {
-          let end = l.end;
-          while (ordered[index + 1]?.kind === 1)
-            end = left[ordered[++index].x - 1].end;
-          add("DELETE", l.start, end, rs, rs);
-        } else if (step.kind === 2) {
-          let end = r.end;
-          while (ordered[index + 1]?.kind === 2)
-            end = right[ordered[++index].y - 1].end;
-          add("INSERT", ls, ls, r.start, end);
-        } else refine(l.start, l.end, r.start, r.end);
+      pa = pb = -1;
+    };
+    for (const c of changes) {
+      const count = c.count ?? c.value.length;
+      if (c.added || c.removed) {
+        if (pa < 0) {
+          pa = ai;
+          pb = bi;
+        }
+        if (c.removed) ai += count;
+        else bi += count;
+      } else {
+        flush();
+        if (count)
+          add(
+            "EQUAL",
+            at[ai].start,
+            at[ai + count - 1].end,
+            bt[bi].start,
+            bt[bi + count - 1].end,
+          );
+        ai += count;
+        bi += count;
       }
     }
-    pa = pb = -1;
+    flush();
   };
-  for (const c of changes) {
-    const count = c.count ?? c.value.length;
-    if (c.added || c.removed) {
-      if (pa < 0) {
-        pa = ai;
-        pb = bi;
-      }
-      if (c.removed) ai += count;
-      else bi += count;
-    } else {
-      flush();
-      if (count)
-        add(
-          "EQUAL",
-          at[ai].start,
-          at[ai + count - 1].end,
-          bt[bi].start,
-          bt[bi + count - 1].end,
-        );
-      ai += count;
-      bi += count;
-    }
-  }
-  flush();
+  let aCursor = 0,
+    bCursor = 0;
+  entry.sentences = sentenceBlocks(a.text, b.text, (text) =>
+    JSON.stringify(meaningfulTokens(text).map((t) => t.key)),
+  ).map((pair, index) => {
+    const a0 = pair.original?.start ?? aCursor,
+      a1 = pair.original?.end ?? a0,
+      b0 = pair.revised?.start ?? bCursor,
+      b1 = pair.revised?.end ?? b0;
+    const first = operations.length;
+    if (pair.type === "EQUAL") add("EQUAL", a0, a1, b0, b1);
+    else compareWords(a0, a1, b0, b1);
+    aCursor = a1;
+    bCursor = b1;
+    return {
+      ...pair,
+      id: `${entry.id}:sentence:${index}`,
+      operationIds: operations.slice(first).map((o) => o.id),
+    };
+  });
   return operations;
 }

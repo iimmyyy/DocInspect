@@ -1,11 +1,8 @@
 import { diffArrays, diffChars, diffLines } from "diff";
 import type { TextChange } from "../../types";
+import { normalizeFlow } from "../logical/normalize";
 export function normalizeText(text: string): string {
-  return text
-    .normalize("NFC")
-    .replace(/[\t \u00a0]+/g, " ")
-    .replace(/\s*\n\s*/g, " ")
-    .trim();
+  return normalizeFlow(text);
 }
 export function usableText(text: string): boolean {
   const chars = Array.from(text.replace(/\s/g, ""));

@@ -24,6 +24,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
             task.revised,
           ),
           sourceText: e.sourceText,
+          sentences: e.sentences,
         }));
         break;
       case "layout":

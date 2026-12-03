@@ -11,6 +11,8 @@
 
 ## Comparison
 
+- Sentence-first Thai normalization intentionally ignores layout spaces between Thai characters. It cannot distinguish Thai meanings carried only by different space placement. Unpunctuated Thai requirements remain whole rather than being guessed into semantic sentences. Actual punctuation/recognition errors, English word boundaries, numbers and units remain reviewable differences. Clause labels, dot leaders and common abbreviations are protected during segmentation; unusual abbreviations may still affect grouping. Stored comparisons from older text policies require a rerun for the new behavior.
+
 - Pixel equality applies only to the configured PDF.js version, scale, annotation mode, and browser. It is not binary or semantic equivalence.
 - Content comparison excludes annotations; viewer evidence can show them independently. The checked/release private pair has one unresolved base-raster difference on page 28; this is not automatically a confirmed wording revision.
 - Native text can be corrupt while appearing syntactically valid. Checks detect the supplied mojibake/Thai corruption, but cannot verify all underlying font maps.

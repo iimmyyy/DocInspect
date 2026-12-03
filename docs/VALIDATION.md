@@ -1,5 +1,9 @@
 # Validation record
 
+Current v0.3.1 validation on 2026-12-03: strict TypeScript, ESLint, static build, 88 unit tests and 33 browser workflows pass. Actual sentence/PDF screenshots were inspected; spacing-only Thai has zero changed operations, while numeric/decimal/unit and English boundary changes remain visible. Same-OCR policy replay reduced Master/Release candidate operations from 938 to 875. A fresh Master/Checked 36/31-page production run completed with 98 separate annotations, zero external/write requests and an INCONCLUSIVE content conclusion. Measured scope, private artifacts and limitations are in [SENTENCE_FLOW.md](SENTENCE_FLOW.md).
+
+## Historical v0.3.0 validation
+
 Current v0.3 validation on 2026-12-03: strict TypeScript, ESLint, 75 unit tests, 30 browser workflows and the static build pass. Actual synthetic and private TOR browser screenshots were inspected; native form transforms, number-only overlays, Thai repeated words, body masks, multi-line signature exclusions, corrupt-native-layer OCR and zoom/canvas invariants are covered. OpenThai WASM/CSP and cross-page source navigation also passed production smoke checks on Chromium 159 and Edge 158. Full body-pipeline measurements, final review-flag replay, concrete limitations and private artifact locations are recorded in [BODY_LOCALIZATION.md](BODY_LOCALIZATION.md). No real CER/WER/localization accuracy or official Python parity pass is claimed.
 
 The following is the historical v0.2 record:

@@ -4,7 +4,7 @@ import { similarity, words } from "../text/diff";
 import { analyzeRequirement } from "../rules/analyze";
 import { reconstructDocument } from "./reconstruct";
 import { localizedDifferences, sameTokens } from "../localization/differences";
-import { fingerprint, joinFlow, normalizeFlow } from "./normalize";
+import { fingerprint, joinFlow, normalizeFlow, TEXT_POLICY } from "./normalize";
 import {
   sourcesFor,
   textFor,
@@ -584,6 +584,10 @@ export const compareLogical = (
       a,
       b,
     );
-  return { ...result, durationMs: performance.now() - start };
+  return {
+    ...result,
+    textPolicy: TEXT_POLICY,
+    durationMs: performance.now() - start,
+  };
 };
 export { textFor };

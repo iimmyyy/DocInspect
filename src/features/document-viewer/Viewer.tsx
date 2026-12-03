@@ -33,7 +33,7 @@ export function Viewer(props: {
           disabled={!props.result.logical}
           onClick={() => setView("logical")}
         >
-          Logical comparison
+          Sentence comparison
         </Button>
         <Button
           variant={view === "pages" ? "default" : "outline"}

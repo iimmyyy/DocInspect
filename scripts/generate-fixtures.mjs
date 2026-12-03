@@ -35,6 +35,29 @@ const baseline = await make("baseline", [
 await writeFile(`${dir}/renamed-identical.pdf`, baseline);
 await make("word-numeric-base", ["4.1 RAM 16 GB\n4.2 Speed 3.50 GHz"]);
 await make("word-numeric-revised", ["4.1 RAM 32 GB\n4.2 Speed 350 GHz"]);
+await make("sentence-context-base", [
+  "4.1 Equipment required. RAM 16 GB required. Delivery 30 days.",
+]);
+await make("sentence-context-revised", [
+  "4.1 Equipment required. RAM 32 GB required. Delivery 30 days.",
+]);
+await make(
+  "thai-flow-spaced",
+  [
+    "4.1 อุปกรณ์ ต้อง รอง รับ ระบบ เครือ ข่าย\nและ มี RAM 16 GB ความเร็ว 3.50 GHz",
+  ],
+  { thai: true },
+);
+await make(
+  "thai-flow-joined",
+  ["4.1 อุปกรณ์ต้องรองรับระบบเครือข่าย\nและมี RAM 16 GB ความเร็ว 3.50 GHz"],
+  { thai: true },
+);
+await make(
+  "thai-flow-changed",
+  ["4.1 อุปกรณ์ต้องรองรับระบบเครือข่าย\nและมี RAM 32 GB ความเร็ว 3.50 GHz"],
+  { thai: true },
+);
 for (const [source, name] of [
   ["word-numeric-base", "form-numeric-base"],
   ["word-numeric-revised", "form-numeric-revised"],
@@ -162,15 +185,13 @@ try {
   await writeFile(`${dir}/partial-text.pdf`, await partial.save());
   const corruptLayer = await PDFDocument.load(await doc.save()),
     corruptFont = await corruptLayer.embedFont(StandardFonts.Helvetica);
-  corruptLayer
-    .getPage(0)
-    .drawText("øøøøøøøøøøøøøøøø", {
-      x: 10,
-      y: 280,
-      size: 10,
-      font: corruptFont,
-      opacity: 0,
-    });
+  corruptLayer.getPage(0).drawText("øøøøøøøøøøøøøøøø", {
+    x: 10,
+    y: 280,
+    size: 10,
+    font: corruptFont,
+    opacity: 0,
+  });
   await writeFile(`${dir}/corrupt-text-scan.pdf`, await corruptLayer.save());
   const grid = PNG.sync.read(png);
   const ink = (x, y, w, h) => {

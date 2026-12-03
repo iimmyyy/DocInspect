@@ -29,6 +29,11 @@ try {
       const input = document.querySelector("#benchmark-files").files[0],
         { parseResults } = await import("/src/storage/history.ts"),
         r = parseResults(await input.text())[0];
+      const { TEXT_POLICY } = await import("/src/engine/logical/normalize.ts");
+      if (r.logical.textPolicy !== TEXT_POLICY)
+        throw new Error(
+          "This review-only replay cannot reuse an older text policy. Run scripts/validate-sentence-replay.mjs to reconstruct saved evidence under the current policy.",
+        );
       const { EngineWorker } = await import("/src/workers/client.ts"),
         worker = new EngineWorker();
       try {

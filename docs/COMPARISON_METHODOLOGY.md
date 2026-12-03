@@ -20,6 +20,8 @@ Repeated margin exclusions require minimum-three-page/60% consensus and protect 
 
 ## Global alignment and fine differences
 
+Version 0.3.1 uses `sentence-first-thai-spacing-v1`: join wrapped body flow, normalize layout gaps between Thai characters, preserve normalized-to-raw source slices, align logical requirements, then anchor equal reconstructed sentences before refining changed sentence groups into word/grapheme operations. English word boundaries, distinct numbers, decimals, units and punctuation stay significant. Numbered labels and form-field dot leaders stay attached during sentence segmentation. The full normalized document text can be inspected/downloaded alongside original PDFs. This is conservative text reconstruction, not semantic rewriting or a Thai language model. See [actual validation and limits](SENTENCE_FLOW.md).
+
 Distinctive normalized hashes and scoped exact anchors form an LIS/patience-style sequence backbone. Exact anchors outside it represent relative-order movement rather than page shifts. Grouped gap DP supports up to three adjacent units per side (all four paired topologies); large gaps use a band and record its limit. Global remaining-candidate recovery uses character n-grams, hierarchy and neighboring content, without page proximity as a condition.
 
 Similarity proposes correspondence, not equality. Only exact conservative normalized bodies can confirm a lexical body match. Competing duplicates, uncertain group boundaries, incomplete coverage, low-confidence/dropped or experimental OCR and truncated/timed-out fine diffs remain unresolved. Fine diffs retain character, Thai/English word, numeric, unit, identifier and requirement-wording evidence.

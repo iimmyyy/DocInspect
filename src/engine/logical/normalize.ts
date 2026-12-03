@@ -2,17 +2,23 @@ import { sha256 } from "@noble/hashes/sha256";
 import { bytesToHex } from "@noble/hashes/utils";
 export const fingerprint = (s: string) =>
   bytesToHex(sha256(new TextEncoder().encode(s)));
+/** Thai layout spaces are not word boundaries. Numeric/Latin boundaries remain significant. */
+export const thaiJoin = (before: string, after: string) =>
+  /[\u0e01-\u0e4e]$/.test(before) && /^[\u0e01-\u0e4e]/.test(after);
+export const TEXT_POLICY = "sentence-first-thai-spacing-v1";
 export const normalizeFlow = (s: string) =>
   s
     .normalize("NFC")
-    .replace(/[\t\r\n \u00a0]+/g, " ")
+    .replace(/[\u200b\ufeff]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/(?<=[\u0e01-\u0e4e]) (?=[\u0e01-\u0e4e])/g, "")
     .trim();
 export function joinFlow(a: string, b: string): string {
   a = a.trimEnd();
   b = b.trimStart();
   if (!a) return b;
   if (!b) return a;
-  return a + (/[ก-๎]$/.test(a) && /^[ก-๎]/.test(b) ? "" : " ") + b;
+  return a + (thaiJoin(a, b) ? "" : " ") + b;
 }
 export const clauseNumber = (s: string) =>
   s.replace(/[๐-๙]/g, (c) => String(c.charCodeAt(0) - 0xe50));
@@ -20,6 +26,7 @@ export function clauseStart(s: string) {
   const m = s.match(/^\s*([0-9๐-๙]+(?:\.[0-9๐-๙]+)*)(?:[.)])?\s+(.+)$/);
   if (
     m &&
+    !(m[1].includes(".") && /^เครื่อง(?:\s|$)/.test(m[2])) &&
     /^(?:cores?\b|GHz\b|MHz\b|GB\b|TB\b|mm\b|cm\b|kg\b|V\b|W\b|%|เครื่อง(?:\s|$)|บาท(?:\s|$)|กิโลกรัม|เมตร)/i.test(
       m[2],
     )

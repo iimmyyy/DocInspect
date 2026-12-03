@@ -250,6 +250,7 @@ export async function recheckEvidence(
         import("../logical/types").ContentAlignment["operations"]
       >;
       sourceText: import("../logical/types").ContentAlignment["sourceText"];
+      sentences: import("../logical/types").ContentAlignment["sentences"];
     }[]
   >({
     kind: "differences",
@@ -272,6 +273,7 @@ export async function recheckEvidence(
       }
     e.operations = update.operations;
     e.sourceText = update.sourceText;
+    e.sentences = update.sentences;
     for (const op of e.operations)
       if (op.reviewStatus === "NEEDS_REVIEW" && queue.length > budget)
         op.ocrUncertainty.push(

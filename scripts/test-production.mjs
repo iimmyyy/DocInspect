@@ -101,6 +101,8 @@ try {
   );
   if (
     logical.logical.summary.status !== "UNCHANGED" ||
+    logical.logical.textPolicy !== "sentence-first-thai-spacing-v1" ||
+    !entry?.sentences?.length ||
     entry?.visual?.state !== "compared" ||
     entry.revisedPages.length !== 2
   )
@@ -114,12 +116,20 @@ try {
   await page.waitForFunction(
     () => document.querySelectorAll(".content-source canvas").length === 3,
   );
+  await page
+    .getByRole("region", {
+      name: "Reconstructed sentence comparison",
+      exact: true,
+    })
+    .waitFor();
   report.logical = {
     summary: logical.logical.summary,
     sourceRegionPairs: logical.logical.alignments.filter(
       (e) => e.visual?.state === "compared",
     ).length,
     crossPageNavigation: true,
+    sentenceComparison: true,
+    textPolicy: logical.logical.textPolicy,
   };
   await page.screenshot({
     path: `benchmarks/results/${artifactPrefix}-logical.png`,

@@ -43,11 +43,13 @@ const countBy = (items, field) =>
     ]),
   );
 try {
-  for (const [a, b, name] of [
-    ["civilBaseline", "civilRevised", "body-binary"],
-    ["master", "release", "body-master-release"],
-    ["release", "checked", "body-release-checked"],
-  ]) {
+  for (const [a, b, name] of process.env.BODY_PAIR === "sentence-master-checked"
+    ? [["master", "checked", "sentence-master-checked"]]
+    : [
+        ["civilBaseline", "civilRevised", "body-binary"],
+        ["master", "release", "body-master-release"],
+        ["release", "checked", "body-release-checked"],
+      ]) {
     if (process.env.BODY_PAIR && name !== process.env.BODY_PAIR) continue;
     const context = await browser.newContext({
       viewport: { width: 1600, height: 1100 },
@@ -203,6 +205,11 @@ try {
       browser: browser.version(),
       appVersion: r.appVersion,
       schema: r.schemaVersion,
+      textPolicy: r.logical.textPolicy,
+      sentenceGroups: r.logical.alignments.reduce(
+        (n, e) => n + (e.sentences?.length ?? 0),
+        0,
+      ),
       status: r.status,
       durationMs: r.durationMs,
       logicalDurationMs: r.logical.durationMs,
@@ -264,6 +271,18 @@ try {
     )
       throw new Error("Master/release native/OCR coverage regression");
     if (
+      name === "sentence-master-checked" &&
+      (summary.original.pages !== 36 ||
+        summary.original.native !== 36 ||
+        summary.revised.pages !== 31 ||
+        summary.revised.ocr !== 31 ||
+        summary.revised.unreliableNative !== 31 ||
+        summary.revised.annotations !== 98 ||
+        !summary.sentenceGroups ||
+        summary.textPolicy !== "sentence-first-thai-spacing-v1")
+    )
+      throw new Error("Sentence pipeline / checked corpus regression");
+    if (
       name === "body-release-checked" &&
       (summary.original.pages !== 31 ||
         summary.revised.pages !== 31 ||
@@ -318,6 +337,29 @@ try {
       .locator(".content-columns:has(.content-source)")
       .screenshot({ path: `${dir}/${name}-layout-page-1.png` });
     summary.inspectedDifferenceId = chosen?.id;
+    if (name === "sentence-master-checked") {
+      await page
+        .getByText("Read reconstructed document text", { exact: true })
+        .click();
+      const buttons = page.getByRole("button", {
+        name: "Download reconstructed text",
+        exact: true,
+      });
+      summary.reconstructedTextFiles = [];
+      for (const [index, side] of ["baseline", "revised"].entries()) {
+        const [download] = await Promise.all([
+          page.waitForEvent("download"),
+          buttons.nth(index).click(),
+        ]);
+        const output = `${dir}/${name}-${side}.txt`;
+        await download.saveAs(output);
+        summary.reconstructedTextFiles.push(output);
+      }
+      await page.screenshot({
+        path: `${dir}/${name}-reconstructed-text.png`,
+        fullPage: true,
+      });
+    }
     await writeFile(
       `${dir}/${name}-summary.json`,
       JSON.stringify(summary, null, 2),

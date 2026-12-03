@@ -1,5 +1,7 @@
 # Body-only OCR and localized differences (v0.3 / schema 3)
 
+This records the v0.3.0 rollout and its measured runs. The v0.3.1 sentence-first spacing policy and newer tests/results are in [SENTENCE_FLOW.md](SENTENCE_FLOW.md). The historical review-only replay below used v0.3.0 code; use the newer reconstruction replay when comparing text policies.
+
 This extends the existing comparison pipeline. Binary verification, logical reconstruction, scoped clause alignment, source references, fine text diffs, exclusion evidence, manual pairing and independent visual comparison remain in place. There is no alternate comparison engine, backend, external AI API or additional layout model.
 
 ## Body segmentation before inference

@@ -1,5 +1,6 @@
 import type { Clause, ComparisonResult, Finding } from "../../types";
 import { fineDifferences } from "./align";
+import { localizedDifferences } from "../localization/differences";
 import { textFor, type ContentAlignment } from "./types";
 export function manualPair(
   result: ComparisonResult,
@@ -151,6 +152,23 @@ export function manualPair(
     ).length,
   };
   logical.findings = copy.findings;
+  for (const changed of logical.alignments) {
+    changed.operations = localizedDifferences(
+      logical.original,
+      logical.revised,
+      changed,
+      result.original?.pages ?? [],
+      result.revised?.pages ?? [],
+    );
+    if (changed.needsReview)
+      for (const op of changed.operations)
+        if (op.type !== "EQUAL") {
+          op.reviewStatus = "NEEDS_REVIEW";
+          op.ocrUncertainty = [
+            ...new Set([...op.ocrUncertainty, ...changed.reasons]),
+          ];
+        }
+  }
   copy.logical = logical;
   return copy;
 }

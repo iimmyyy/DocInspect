@@ -1,4 +1,4 @@
-# Comparison methodology (schema 2)
+# Comparison methodology (schema 3)
 
 ## Binary verification
 
@@ -11,6 +11,8 @@ PDF.js locally extracts metadata, forms, dimensions/rotations, annotations, nati
 Both Standard and Deep modes reconstruct the necessary text across **both entire documents before matching content**. Native reliability checks detect insufficient text, replacement/private glyphs, C1/extended-Latin mojibake and invalid Thai marks. Sparse valid captions/headers over images also require OCR. Syntactically plausible wrong words or other incomplete layers can evade these heuristics.
 
 Local OCR runs sequentially in provider workers, reusing sessions across pages. Low confidence can trigger a higher-resolution retry. Native raw text, OCR lines/dropped regions/confidence, actual engine/model version and fallback reasons remain available. Actual pixel hashes/dimensions and implementation/engine/model/runtime/rendering/preprocessing/fallback configuration govern cache reuse; page number alone is insufficient. Cache hits clone/rebind page evidence and distinguish reused inference duration from zero new inference time.
+
+Before inference, lightweight layout analysis includes body/title/table regions and masks detected artwork/signatures/margins. UNKNOWN remains eligible and reviewable. Hash-bound manual rectangles/decisions can override classification. Raw/normalized text slices survive reconstruction and map fine differences to actual native glyph metrics or measured OCR alignment. The default viewer paints changed pieces only, with separate debug fragment boxes. See [body segmentation, geometry, actual browser validation and limits](BODY_LOCALIZATION.md).
 
 The hierarchy is document → section → clause → paragraph → span. Nodes retain original labels, scoped stable IDs, parents/order, raw and normalized text, confidence and all source references. A clause can span multiple pages; local labels are not globally unique. Wrapped lines are joined without removing meaningful digits, decimals, punctuation, operators, units or wording. Column/row geometry is heuristic; uncertain tables/layouts remain reviewable.
 
@@ -30,7 +32,7 @@ Page matching follows logical reconstruction as full-page raster diagnostics. Ex
 
 Matched units also receive cropped source-region evidence: bounding-box unions per source page are stacked in reading order and compared at scale 1. Reflow/layout can still change these pixels; this is not image registration or semantic verification. Four cached canvases, six source pages per side and 24-million-pixel guards bound rendering. Missing boxes, ambiguous/unmatched content and oversized regions are explicitly unresolved. Outside-text diagrams, images, stamps and signatures remain covered by page diagnostics or unresolved page entries.
 
-The content-linked viewer independently navigates all baseline/revised source pages, highlights their relevant boxes and exposes provenance/fine diffs. The original paired-PDF overlay/slider/pixel-mask view remains available. Annotation-enabled/disabled views are distinct from underlying content evidence.
+The content-linked viewer independently navigates baseline/revised original source pages and exposes provenance/fine diffs. It paints only localized DELETE/REPLACE baseline pieces in red and INSERT/REPLACE revised pieces in yellow. EQUAL has no overlay. Whole source-fragment rectangles are a separate off-by-default debug option. The original paired-PDF overlay/slider/pixel-mask view remains available. Annotation-enabled/disabled views are distinct from underlying content evidence.
 
 ## Classification and records
 
@@ -45,6 +47,6 @@ The default logical basis uses the logical summary: confirmed body additions/rem
 | INCONCLUSIVE | Selected scope lacks sufficient reliable/complete correspondence |
 | PROCESSING_ERROR | Failure/cancellation; completed evidence retained and no equality claim |
 
-Schema 2 reports/history include graphs, references, coverage, content/structure/visual evidence, OCR provenance and limitations. Schema 1 archives retain legacy page-based status with a warning that logical comparison was not run. Imports are supplied records, not authenticated fresh comparisons. Accepted-only exports preserve unresolved evidence and do not certify whole-document equality.
+Schema 3 reports/history include graphs, offset maps, layouts, localized differences, references, coverage, content/structure/visual evidence, OCR provenance and limitations. Schema 1 archives retain legacy page-based status with a warning that logical comparison was not run; schema 2 lacks localized difference evidence. Imports are supplied records, not authenticated fresh comparisons. Accepted-only exports preserve unresolved evidence and do not certify whole-document equality.
 
 See [actual synthetic/browser/private TOR results and limits](PAGINATION_REFACTOR.md). Real matches, annotations and master text are candidate evidence until manually verified; no accuracy is calculated from unverified references.

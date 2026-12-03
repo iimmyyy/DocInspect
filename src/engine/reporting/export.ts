@@ -1,6 +1,45 @@
 import type { ComparisonResult } from "../../types";
 import { download } from "../../lib/utils";
 export type ReportFormat = "json" | "csv" | "xlsx" | "pdf";
+const differenceColumns = [
+  "Difference ID",
+  "Alignment",
+  "Operation",
+  "Original text",
+  "Revised text",
+  "Original offsets",
+  "Revised offsets",
+  "Original pages",
+  "Revised pages",
+  "Localization quality",
+  "Localization confidence",
+  "Review",
+  "Uncertainty",
+  "Original source regions",
+  "Revised source regions",
+];
+const differences = (r: ComparisonResult) =>
+  r.logical?.alignments
+    .flatMap((e) => e.operations ?? [])
+    .filter((o) => o.type !== "EQUAL") ?? [];
+const differenceRows = (r: ComparisonResult) =>
+  differences(r).map((o) => [
+    o.id,
+    o.alignmentId,
+    o.type,
+    o.originalText,
+    o.revisedText,
+    JSON.stringify(o.originalOffsets),
+    JSON.stringify(o.revisedOffsets),
+    o.originalPages.join(","),
+    o.revisedPages.join(","),
+    o.localizationQuality,
+    o.localizationConfidence,
+    o.reviewStatus,
+    o.ocrUncertainty.join("; "),
+    JSON.stringify(o.originalRegions),
+    JSON.stringify(o.revisedRegions),
+  ]);
 const columns = [
   "Clause",
   "Original clause",
@@ -85,7 +124,16 @@ export function toCSV(r: ComparisonResult): string {
   const summary = summaryLines(r);
   return (
     "\ufeff" +
-    [...summary.map((s) => [s]), [], columns, ...reportRows(r)]
+    [
+      ...summary.map((s) => [s]),
+      [],
+      columns,
+      ...reportRows(r),
+      [],
+      ["Localized body differences"],
+      differenceColumns,
+      ...differenceRows(r),
+    ]
       .map((row) => row.map(csvCell).join(","))
       .join("\r\n")
   );
@@ -97,6 +145,27 @@ export function summaryLines(r: ComparisonResult): string[] {
     `Date/time: ${r.timestamp}`,
     `Status: ${r.status}`,
     `Comparison basis: ${r.settings.comparisonBasis ?? "visual (legacy)"}`,
+    `Text processing scope: ${r.settings.processingScope ?? "all (legacy)"}. Body layout UNKNOWN regions remain included for review. Difference coordinates are PDF-space; approximate/unavailable localization is not drawn as precise.`,
+    `Localized body operations: ${differences(r).length}; exact ${differences(r).filter((o) => o.localizationQuality === "exact").length}, aligned ${differences(r).filter((o) => o.localizationQuality === "aligned").length}, unavailable ${differences(r).filter((o) => o.localizationQuality === "unavailable").length}; NEEDS_REVIEW ${differences(r).filter((o) => o.reviewStatus === "NEEDS_REVIEW").length}. EQUAL operations are never painted.`,
+    ...[r.original, r.revised].flatMap(
+      (d, i) =>
+        d?.pages
+          .filter((p) => p.layout)
+          .map(
+            (p) =>
+              `Layout ${i ? "revised" : "baseline"} p.${p.page}: ${p.layout!.regions.filter((r) => r.included).length} included / ${p.layout!.regions.filter((r) => !r.included).length} excluded; ${p.layout!.skipOCR ? "OCR skipped for excluded-only page" : "body text eligible"}; review ${p.layout!.needsReview}`,
+          ) ?? [],
+    ),
+    ...[r.original, r.revised].flatMap(
+      (d, i) =>
+        d?.pages.flatMap(
+          (p) =>
+            p.ocrRechecks?.map(
+              (c) =>
+                `Targeted OCR ${i ? "revised" : "baseline"} p.${p.page} ${c.boxId}: ${c.engine} ${c.modelVersion}, scale ${c.scale}, agreement ${c.agrees}, localization coverage ${c.localizationCoverage.toFixed(3)}, ${c.durationMs.toFixed(0)}ms. ${c.reason}`,
+            ) ?? [],
+        ) ?? [],
+    ),
     `Logical content: ${r.logical ? JSON.stringify(r.logical.summary) : "not evaluated"}`,
     `Visual/layout: ${r.visual ? JSON.stringify(r.visual) : "not evaluated"}`,
     `Duration: ${(r.durationMs / 1000).toFixed(2)} seconds`,
@@ -203,6 +272,51 @@ export async function exportReport(
       row.font = { name: "Noto Sans Thai", size: 11 };
     });
     const sheet = book.addWorksheet("Requirements");
+    const localized = book.addWorksheet("Body differences");
+    localized.addRow(differenceColumns);
+    for (const row of differenceRows(r))
+      localized.addRow(
+        row.map((v) =>
+          typeof v === "string" && v.length > 30000
+            ? v.slice(0, 30000) + " [truncated; full evidence in JSON]"
+            : v,
+        ),
+      );
+    localized.columns.forEach((c) => {
+      c.width = 32;
+    });
+    localized.eachRow((row) => {
+      row.alignment = { wrapText: true, vertical: "top" };
+    });
+    const layoutSheet = book.addWorksheet("Body layout");
+    layoutSheet.addRow([
+      "Side",
+      "Page",
+      "Region",
+      "Kind",
+      "Included",
+      "Review",
+      "Confidence",
+      "PDF bounds",
+      "Reason",
+    ]);
+    for (const [i, d] of [r.original, r.revised].entries())
+      for (const p of d?.pages ?? [])
+        for (const region of p.layout?.regions ?? [])
+          layoutSheet.addRow([
+            i ? "revised" : "baseline",
+            p.page,
+            region.id,
+            region.kind,
+            region.included,
+            region.needsReview,
+            region.confidence,
+            JSON.stringify(region.box),
+            region.reason,
+          ]);
+    layoutSheet.columns.forEach((c) => {
+      c.width = 25;
+    });
     sheet.addRow(columns);
     reportRows(r).forEach((row) => sheet.addRow(row));
     const unresolvedSheet = book.addWorksheet("Unresolved findings");
@@ -259,6 +373,10 @@ export async function exportReport(
     y = 790;
   const lines = [
     ...summaryLines(r),
+    ...differences(r).flatMap((o) => [
+      `${o.type} ${o.id}: ${o.originalText || "(empty)"} -> ${o.revisedText || "(empty)"}`,
+      `Pages ${o.originalPages.join(",")} -> ${o.revisedPages.join(",")}; ${o.localizationQuality}; ${o.reviewStatus}; ${o.ocrUncertainty.join("; ")}`,
+    ]),
     `Findings included: ${r.findings.length} of ${result.findings.length} (${selected ? "accepted and selected" : "all"})`,
     ...r.findings.flatMap((f) => [
       `${f.contentChange ?? f.type} | ${(f.structuralChanges ?? []).join(", ")} | Clause ${f.original?.id ?? "-"} -> ${f.revised?.id ?? "-"} | ${f.severity}`,

@@ -1,5 +1,9 @@
 # Validation record
 
+Current v0.3 validation on 2026-12-03: strict TypeScript, ESLint, 75 unit tests, 30 browser workflows and the static build pass. Actual synthetic and private TOR browser screenshots were inspected; native form transforms, number-only overlays, Thai repeated words, body masks, multi-line signature exclusions, corrupt-native-layer OCR and zoom/canvas invariants are covered. OpenThai WASM/CSP and cross-page source navigation also passed production smoke checks on Chromium 159 and Edge 158. Full body-pipeline measurements, final review-flag replay, concrete limitations and private artifact locations are recorded in [BODY_LOCALIZATION.md](BODY_LOCALIZATION.md). No real CER/WER/localization accuracy or official Python parity pass is claimed.
+
+The following is the historical v0.2 record:
+
 Local validation on 2026-12-02:
 
 - TypeScript strict build: passed.

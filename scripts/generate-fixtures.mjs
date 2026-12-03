@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { PDFDocument, StandardFonts, PDFName, PDFString, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
+import { PNG } from "pngjs";
 const dir = "fixtures/generated";
 await mkdir(dir, { recursive: true });
 async function make(name, lines, { thai = false, objectStreams = true } = {}) {
@@ -32,40 +33,80 @@ const baseline = await make("baseline", [
   "5.1 Warranty 3 years\n5.2 Delivery 60 days",
 ]);
 await writeFile(`${dir}/renamed-identical.pdf`, baseline);
+await make("word-numeric-base", ["4.1 RAM 16 GB\n4.2 Speed 3.50 GHz"]);
+await make("word-numeric-revised", ["4.1 RAM 32 GB\n4.2 Speed 350 GHz"]);
+for (const [source, name] of [
+  ["word-numeric-base", "form-numeric-base"],
+  ["word-numeric-revised", "form-numeric-revised"],
+]) {
+  const formDoc = await PDFDocument.create();
+  const [form] = await formDoc.embedPdf(await readFile(`${dir}/${source}.pdf`));
+  formDoc
+    .addPage([595, 842])
+    .drawPage(form, { x: 85, y: 70, width: 595 * 0.7, height: 842 * 0.7 });
+  await writeFile(`${dir}/${name}.pdf`, await formDoc.save());
+}
+await make(
+  "body-thai-base",
+  [
+    "ขอบเขตงานโครงการทดสอบ\n4.1 จำนวน 16 GB\n4.2 จังหวัดพิษณุโลก จัดส่งภายใน 30 วัน\n4.3 สีขาว",
+  ],
+  { thai: true },
+);
+await make(
+  "body-thai-revised",
+  [
+    "ขอบเขตงานโครงการทดสอบ\n4.1 32 GB\n4.2 จังหวัดพิษณุโลก พิษณุโลก จัดส่งภายใน 30 วัน\n4.3 สีข่าว",
+  ],
+  { thai: true },
+);
+const illustrated = await PDFDocument.load(baseline),
+  illustratedFont = await illustrated.embedFont(StandardFonts.Helvetica);
+illustrated.getPage(0).drawRectangle({
+  x: 140,
+  y: 260,
+  width: 290,
+  height: 240,
+  color: rgb(0.12, 0.3, 0.6),
+});
+illustrated.getPage(0).drawText("SYNTHETIC INFOGRAPHIC LABEL", {
+  x: 150,
+  y: 450,
+  size: 12,
+  font: illustratedFont,
+  color: rgb(1, 1, 1),
+});
+await writeFile(`${dir}/infographic-label.pdf`, await illustrated.save());
 await make("repaginated", [
   "4.1 CPU must",
   "have at least 8 cores\n4.1.1 RAM 16 GB\n4.2 Voltage -12.50 V",
   "5.1 Warranty 3 years\n5.2 Delivery 60 days",
 ]);
 const annotated = await PDFDocument.load(baseline);
-annotated
-  .getPage(0)
-  .node.set(
-    PDFName.of("Annots"),
-    annotated.context.obj([
-      annotated.context.register(
-        annotated.context.obj({
-          Type: "Annot",
-          Subtype: "Text",
-          Rect: [25, 30, 45, 50],
-          Contents: PDFString.of("Synthetic review note"),
-          Name: "Comment",
-          C: [1, 1, 0],
-        }),
-      ),
-    ]),
-  );
+annotated.getPage(0).node.set(
+  PDFName.of("Annots"),
+  annotated.context.obj([
+    annotated.context.register(
+      annotated.context.obj({
+        Type: "Annot",
+        Subtype: "Text",
+        Rect: [25, 30, 45, 50],
+        Contents: PDFString.of("Synthetic review note"),
+        Name: "Comment",
+        C: [1, 1, 0],
+      }),
+    ),
+  ]),
+);
 await writeFile(`${dir}/annotation-only.pdf`, await annotated.save());
 const diagram = await PDFDocument.load(baseline);
-diagram
-  .getPage(0)
-  .drawRectangle({
-    x: 80,
-    y: 450,
-    width: 100,
-    height: 80,
-    color: rgb(0.2, 0.4, 0.8),
-  });
+diagram.getPage(0).drawRectangle({
+  x: 80,
+  y: 450,
+  width: 100,
+  height: 80,
+  color: rgb(0.2, 0.4, 0.8),
+});
 await writeFile(`${dir}/diagram-only.pdf`, await diagram.save());
 await make("changed-number", [
   "4.1 CPU must have at least 12 cores\n4.1.1 RAM 16 GB\n4.2 Voltage -12.50 V",
@@ -119,6 +160,50 @@ try {
     .getPage(0)
     .drawText("Synthetic native header", { x: 10, y: 280, size: 10, font });
   await writeFile(`${dir}/partial-text.pdf`, await partial.save());
+  const corruptLayer = await PDFDocument.load(await doc.save()),
+    corruptFont = await corruptLayer.embedFont(StandardFonts.Helvetica);
+  corruptLayer
+    .getPage(0)
+    .drawText("øøøøøøøøøøøøøøøø", {
+      x: 10,
+      y: 280,
+      size: 10,
+      font: corruptFont,
+      opacity: 0,
+    });
+  await writeFile(`${dir}/corrupt-text-scan.pdf`, await corruptLayer.save());
+  const grid = PNG.sync.read(png);
+  const ink = (x, y, w, h) => {
+    for (let yy = y; yy < Math.min(grid.height, y + h); yy++)
+      for (let xx = x; xx < Math.min(grid.width, x + w); xx++) {
+        const i = (yy * grid.width + xx) * 4;
+        grid.data[i] = grid.data[i + 1] = grid.data[i + 2] = 0;
+        grid.data[i + 3] = 255;
+      }
+  };
+  for (const y of [35, 120, 190, 260, 330, 410]) ink(25, y, 1050, 2);
+  for (const x of [25, 1073]) ink(x, 35, 2, 377);
+  const tableDoc = await PDFDocument.create(),
+    tableImage = await tableDoc.embedPng(PNG.sync.write(grid));
+  tableDoc
+    .addPage([550, 300])
+    .drawImage(tableImage, { x: 0, y: 0, width: 550, height: 300 });
+  await writeFile(`${dir}/scanned-table.pdf`, await tableDoc.save());
+  const artwork = new PNG({ width: 700, height: 900 });
+  artwork.data.fill(255);
+  for (let y = 180; y < 730; y++)
+    for (let x = 90; x < 610; x++) {
+      const i = (y * 700 + x) * 4;
+      artwork.data[i] = 40;
+      artwork.data[i + 1] = 80 + Math.floor((y - 180) / 12);
+      artwork.data[i + 2] = 150;
+    }
+  const artworkDoc = await PDFDocument.create(),
+    artworkImage = await artworkDoc.embedPng(PNG.sync.write(artwork));
+  artworkDoc
+    .addPage([595, 842])
+    .drawImage(artworkImage, { x: 0, y: 0, width: 595, height: 842 });
+  await writeFile(`${dir}/illustration-only.pdf`, await artworkDoc.save());
 } catch {
   console.log(
     "Generate synthetic benchmark images first for the optional scanned PDF fixture.",

@@ -20,6 +20,7 @@ export function Viewer(props: {
   initialPair?: number;
   initialAlignment?: string;
   initialView?: "logical" | "pages";
+  onChange?: (result: ComparisonResult) => void;
 }) {
   const [view, setView] = useState(
     props.initialView ?? (props.result.logical ? "logical" : "pages"),
@@ -46,6 +47,7 @@ export function Viewer(props: {
           result={props.result}
           files={props.files}
           initialAlignment={props.initialAlignment}
+          onChange={props.onChange}
         />
       ) : (
         <PageViewer {...props} />

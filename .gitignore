@@ -10,6 +10,7 @@ fixtures/generated/
 .cache/
 .venv/
 *.tsbuildinfo
+debug.log
 release/
 public/models/**/*.onnx
 benchmarks/generated/

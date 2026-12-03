@@ -3,6 +3,7 @@ import type { Clause, Finding, PageInfo } from "../../types";
 import { similarity, words } from "../text/diff";
 import { analyzeRequirement } from "../rules/analyze";
 import { reconstructDocument } from "./reconstruct";
+import { localizedDifferences, sameTokens } from "../localization/differences";
 import { fingerprint, joinFlow, normalizeFlow } from "./normalize";
 import {
   sourcesFor,
@@ -125,7 +126,7 @@ export function alignDocuments(
       y = node(revised, bi),
       at = combined(original, ai),
       bt = combined(revised, bi),
-      eq = at === bt;
+      eq = at === bt || sameTokens(at, bt);
     const originalPages = [...new Set(x.flatMap((n) => n.pages))],
       revisedPages = [...new Set(y.flatMap((n) => n.pages))];
     const reasons = [...new Set([...x, ...y].flatMap((n) => n.issues))];
@@ -267,6 +268,30 @@ export function alignDocuments(
   ];
   function alignGap(aa: string[], bb: string[]) {
     if (!aa.length || !bb.length) return;
+    const clauseKey = (node: LogicalNode) =>
+      node.canonicalIdentifier
+        ? `${node.scope}|${node.canonicalIdentifier}`
+        : null;
+    const scopedCounts = (doc: LogicalDocument, ids: string[]) => {
+      const counts = new Map<string, number>();
+      for (const id of ids) {
+        const key = clauseKey(doc.nodes[id]);
+        if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return counts;
+    };
+    const ac = scopedCounts(original, aa),
+      bc = scopedCounts(revised, bb);
+    const sameClause = (x: string[], y: string[]) => {
+      if (x.length !== 1 || y.length !== 1) return false;
+      const key = clauseKey(original.nodes[x[0]]);
+      return (
+        !!key &&
+        key === clauseKey(revised.nodes[y[0]]) &&
+        ac.get(key) === 1 &&
+        bc.get(key) === 1
+      );
+    };
     const n = aa.length,
       m = bb.length,
       band = Math.max(32, Math.abs(n - m) + 12),
@@ -314,10 +339,11 @@ export function alignDocuments(
                 x.length / y.length > 1.4)
             )
               continue;
-            if (!eq && sim < 0.48) continue;
+            const identifierMatch = sameClause(xs, ys);
+            if (!eq && sim < 0.48 && !identifierMatch) continue;
             const cost =
               get(i - u, j - v) +
-              (1 - sim) * 1.5 +
+              (1 - (identifierMatch ? Math.max(sim, 0.6) : sim)) * 1.5 +
               0.1 * (u + v - 2) -
               neighborContext(xs[0], ys[0]);
             if (cost < best) {
@@ -344,7 +370,9 @@ export function alignDocuments(
     }
     for (const { x, y } of groups.reverse()) {
       const score = similarity(combined(original, x), combined(revised, y));
-      let ambiguous = false;
+      // Short, substantially rewritten clauses can retain their scoped ID.
+      // Keep that correspondence reviewable rather than inventing deletion/addition.
+      let ambiguous = score < 0.48 && sameClause(x, y);
       if (x.length === 1 && y.length === 1) {
         const target = original.nodes[x[0]],
           chosenScore = score + neighborContext(x[0], y[0]);
@@ -501,17 +529,20 @@ export function alignDocuments(
       !original.coverage.missingPages.length &&
       !revised.coverage.missingPages.length;
   const confirmed = count("MODIFIED") + count("ADDED") + count("REMOVED");
+  const emptyScope = !a.length && !b.length;
   return {
     original,
     revised,
     alignments,
     findings,
     summary: {
-      status: confirmed
-        ? "CHANGED"
-        : uncertain || !complete
-          ? "INCONCLUSIVE"
-          : "UNCHANGED",
+      status: emptyScope
+        ? "INCONCLUSIVE"
+        : confirmed
+          ? "CHANGED"
+          : uncertain || !complete
+            ? "INCONCLUSIVE"
+            : "UNCHANGED",
       unchanged: count("UNCHANGED"),
       modified: count("MODIFIED"),
       added: count("ADDED"),
@@ -545,6 +576,14 @@ export const compareLogical = (
     reconstructDocument(a, "original", minimumConfidence),
     reconstructDocument(b, "revised", minimumConfidence),
   );
+  for (const entry of result.alignments)
+    entry.operations = localizedDifferences(
+      result.original,
+      result.revised,
+      entry,
+      a,
+      b,
+    );
   return { ...result, durationMs: performance.now() - start };
 };
 export { textFor };

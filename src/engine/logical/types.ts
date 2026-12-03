@@ -24,6 +24,7 @@ export interface SourceReference {
   offsetEnd: number;
 }
 export interface LogicalNode {
+  textMap?: import("../localization/types").TextSourceSlice[];
   id: string;
   kind: NodeKind;
   parentId: string | null;
@@ -83,6 +84,8 @@ export interface FineDifferences {
   complete: boolean;
 }
 export interface ContentAlignment {
+  sourceText?: { original: string; revised: string };
+  operations?: import("../localization/types").DiffOperation[];
   visual?: import("../visual/regions").RegionEvidence;
   id: string;
   originalIds: string[];

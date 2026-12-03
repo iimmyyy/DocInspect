@@ -69,9 +69,9 @@ export function Lab() {
           <b>OpenThai browser proof of concept</b>
           <p>
             OpenThai 2.2.1 is experimental. Python parity and representative
-            ground-truth accuracy are release gates. Tesseract remains the
-            default for document comparisons. This lab runs the selected engine
-            directly, without fallback.
+            ground-truth accuracy remain unverified. OpenThai is the primary
+            provider; optional Tesseract fallback is available in comparisons.
+            This lab runs the selected engine directly, without fallback.
           </p>
         </div>
       </div>

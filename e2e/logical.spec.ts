@@ -33,7 +33,7 @@ test("repagination keeps content unchanged and links all source pages independen
   page,
 }) => {
   const r = await compare(page, "repaginated");
-  expect(r.schemaVersion).toBe(2);
+  expect(r.schemaVersion).toBe(3);
   expect(r.logical?.summary.status).toBe("UNCHANGED");
   expect(r.logical?.summary.modified).toBe(0);
   expect(r.visual?.annotationChanged).toBe(false);
@@ -102,7 +102,7 @@ test("a valid but sparse native header over a scan triggers document-wide OCR be
   expect(p.textReliability?.reasons.join(" ")).toContain(
     "incomplete text layer",
   );
-  expect(p.ocr?.engine).toBe("tesseract");
+  expect(['openthai','tesseract']).toContain(p.ocr?.engine);
   expect(p.ocr?.cache?.pixelSha256).toMatch(/^[a-f0-9]{64}$/);
   expect(r.stages.findIndex((s) => s.name === "OCR")).toBeLessThan(
     r.stages.findIndex((s) => s.name === "Logical content alignment"),

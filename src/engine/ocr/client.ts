@@ -77,6 +77,11 @@ export class OCRClient {
       runtime: engine === "openthai" ? "ort1.23.2-wasm" : "wasm",
       width: input.width,
       height: input.height,
+      regions: input.regions?.map((r) => r.box),
+      exclusions: input.exclusions,
+      includeMasks: input.includeMasks,
+      mandatoryExclusions: input.mandatoryExclusions,
+      renderScale: input.renderScale,
       settings: cacheKey ?? "RGBA-provider-defaults-v1",
       fallback,
     });
@@ -85,6 +90,29 @@ export class OCRClient {
     if (cached) {
       const copy = structuredClone(cached);
       copy.page = input.page;
+      const ids = new Map<string, string>();
+      for (const transform of copy.regionTransforms ?? []) {
+        const region = input.regions?.find(
+          (r) =>
+            Math.floor(r.box.x) === transform.crop.x &&
+            Math.floor(r.box.y) === transform.crop.y &&
+            Math.min(input.width - transform.crop.x, Math.ceil(r.box.width)) ===
+              transform.crop.width &&
+            Math.min(
+              input.height - transform.crop.y,
+              Math.ceil(r.box.height),
+            ) === transform.crop.height,
+        );
+        if (region) {
+          ids.set(transform.regionId, region.id);
+          transform.regionId = region.id;
+        }
+      }
+      for (const line of [...copy.lines, ...copy.dropped]) {
+        line.page = input.page;
+        if (line.regionId)
+          line.regionId = ids.get(line.regionId) ?? line.regionId;
+      }
       copy.durationMs = 0;
       if (copy.cache) copy.cache.hit = true;
       return copy;

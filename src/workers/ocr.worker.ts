@@ -4,6 +4,7 @@ import type {
   OCRWorkerResponse,
 } from "../engine/ocr/types";
 const send = (message: OCRWorkerResponse) => self.postMessage(message);
+import { recognizeRegions } from "../engine/ocr/regions";
 let provider: OCRProvider | null = null;
 self.onmessage = async (event: MessageEvent<OCRWorkerMessage>) => {
   const { id, kind, input, engine } = event.data;
@@ -23,7 +24,7 @@ self.onmessage = async (event: MessageEvent<OCRWorkerMessage>) => {
       send({ id, kind: "result", result: null });
     } else {
       if (!input) throw new Error("Missing OCR image");
-      const result = await provider.recognize(input, progress);
+      const result = await recognizeRegions(provider, input, progress);
       send({ id, kind: "result", result });
     }
   } catch (error) {

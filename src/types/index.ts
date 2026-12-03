@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 export type Mode = "quick" | "standard" | "deep";
 export type Status =
   | "BINARY_IDENTICAL"
@@ -27,6 +27,8 @@ export type Severity =
   | "Informational"
   | "Unknown";
 export interface Settings {
+  preferenceVersion?: number;
+  processingScope?: "body" | "all";
   comparisonBasis?: "logical" | "visual";
   mode: Mode;
   history: boolean;
@@ -43,6 +45,8 @@ export interface Settings {
   ocrFallback: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
+  preferenceVersion: 3,
+  processingScope: "body",
   comparisonBasis: "logical",
   mode: "standard",
   history: false,
@@ -55,7 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tolerantThreshold: 0.1,
   preprocessing: false,
   theme: "light",
-  ocrEngine: "tesseract",
+  ocrEngine: "openthai",
   ocrFallback: true,
 };
 export interface FileInfo {
@@ -72,6 +76,10 @@ export interface BinaryResult {
   hashMethod: string;
 }
 export interface TextBox {
+  source?: "native" | "ocr";
+  confidence?: number | null;
+  id?: string;
+  ocrLineIndex?: number;
   text: string;
   x: number;
   y: number;
@@ -79,6 +87,19 @@ export interface TextBox {
   height: number;
 }
 export interface PageInfo {
+  layout?: import("../engine/layout/types").PageLayout;
+  allBoxes?: TextBox[];
+  bodyOCRRequired?: boolean;
+  bodyOCRIncomplete?: boolean;
+  imageBounds?: import("../engine/localization/types").Bounds[];
+  localizationIssues?: string[];
+  nativeGlyphsReliable?: boolean;
+  localizations?: Record<
+    string,
+    import("../engine/localization/types").LocatedText[]
+  >;
+  ocrScale?: number;
+  ocrRechecks?: import("../engine/localization/types").OCRRecheck[];
   page: number;
   width: number;
   height: number;
@@ -185,7 +206,8 @@ export interface Stage {
   detail: string;
 }
 export interface ComparisonResult {
-  schemaVersion: 1 | 2;
+  layoutOverrides?: import("../engine/layout/types").LayoutOverride[];
+  schemaVersion: 1 | 2 | 3;
   logical?: import("../engine/logical/types").ContentComparison;
   visual?: import("../engine/logical/types").VisualAssessment;
   legacyPageComparison?: boolean;
@@ -224,6 +246,13 @@ export interface PixelInput {
   preprocessing: boolean;
 }
 export type WorkerTask =
+  | {
+      kind: "differences";
+      logical: import("../engine/logical/types").ContentComparison;
+      original: PageInfo[];
+      revised: PageInfo[];
+    }
+  | { kind: "layout"; input: import("../engine/layout/types").LayoutInput }
   | {
       kind: "logical";
       original: PageInfo[];

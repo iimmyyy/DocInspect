@@ -6,6 +6,9 @@ export type Quad = [
   [number, number],
 ];
 export interface OCRLine {
+  page?: number;
+  localization?: import("../localization/types").LocatedText[];
+  regionId?: string;
   text: string;
   rawText: string;
   confidence: number;
@@ -27,7 +30,19 @@ export interface OCRWarning {
   reason: string;
 }
 export interface OCRResult {
-  cache?: {key:string;pixelSha256:string;configuration:string;hit:boolean;inferenceDurationMs:number};
+  regionTransforms?: {
+    regionId: string;
+    crop: import("../localization/types").Bounds;
+    cropToRendered: number[];
+    renderedToPDF: number[];
+  }[];
+  cache?: {
+    key: string;
+    pixelSha256: string;
+    configuration: string;
+    hit: boolean;
+    inferenceDurationMs: number;
+  };
   text: string;
   lines: OCRLine[];
   dropped: (OCRLine & { reason: string })[];
@@ -47,6 +62,11 @@ export interface OCRResult {
   memoryMeasurement: string;
 }
 export interface OCRInput {
+  includeMasks?: import("../localization/types").Bounds[];
+  mandatoryExclusions?: import("../localization/types").Bounds[];
+  regions?: { id: string; box: import("../localization/types").Bounds }[];
+  exclusions?: import("../localization/types").Bounds[];
+  renderScale?: number;
   rgba: Uint8ClampedArray;
   width: number;
   height: number;

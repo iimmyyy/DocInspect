@@ -25,10 +25,13 @@ export class ComparisonEngine {
     revisedFile: File,
     settings: Settings,
     onProgress: (p: Progress) => void,
+    options: {
+      layoutOverrides?: import("./layout/types").LayoutOverride[];
+    } = {},
   ): Promise<ComparisonResult> {
     const start = performance.now(),
       result: ComparisonResult = {
-        schemaVersion: 2,
+        schemaVersion: 3,
         appVersion: APP_VERSION,
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
@@ -127,6 +130,48 @@ export class ComparisonEngine {
         detail:
           "Annotations counted separately. Signature presence is inspected; validity is not verified.",
       });
+      const layoutTools = await import("./layout/browser");
+      result.layoutOverrides = options.layoutOverrides ?? [];
+      const layoutJobs = [
+        ...result.original.pages.map((page) => ({ page, pdf: a!.document })),
+        ...result.revised.pages.map((page) => ({ page, pdf: b!.document })),
+      ];
+      for (let i = 0; i < layoutJobs.length; i++) {
+        this.abort.signal.throwIfAborted();
+        const j = layoutJobs[i];
+        onProgress({
+          stage: "Body layout analysis",
+          detail: `Page ${i + 1}/${layoutJobs.length}: text, tables, illustrations and ignored regions`,
+          value: 25 + (10 * i) / layoutJobs.length,
+        });
+        j.page.layout = await layoutTools.pageLayout(
+          j.pdf,
+          j.page,
+          this.worker,
+          this.abort.signal,
+        );
+      }
+      layoutTools.prepareLayouts(
+        result.original.pages,
+        result.binary.original.hash,
+        "original",
+        result.layoutOverrides,
+        settings.processingScope === "all",
+      );
+      layoutTools.prepareLayouts(
+        result.revised.pages,
+        result.binary.revised.hash,
+        "revised",
+        result.layoutOverrides,
+        settings.processingScope === "all",
+      );
+      result.stages.push({
+        name: "Body layout analysis",
+        state: layoutJobs.some((j) => j.page.layout?.needsReview)
+          ? "incomplete"
+          : "complete",
+        detail: `${layoutJobs.filter((j) => j.page.layout?.skipOCR).length} excluded-only pages skip OCR. UNKNOWN regions stay included and reviewable. Scope: ${settings.processingScope ?? "body"}.`,
+      });
       {
         const jobs = [
           ...result.original.pages.map((p) => ({
@@ -137,7 +182,11 @@ export class ComparisonEngine {
             page: p,
             document: b!.document,
           })),
-        ].filter((j) => j.page.textSource === "unavailable");
+        ].filter(
+          (j) =>
+            (j.page.textSource === "unavailable" || j.page.bodyOCRRequired) &&
+            !j.page.layout?.skipOCR,
+        );
         for (let i = 0; i < jobs.length; i++) {
           const j = jobs[i];
           this.abort.signal.throwIfAborted();
@@ -158,6 +207,7 @@ export class ComparisonEngine {
                   width: canvas.width,
                   height: canvas.height,
                   page: j.page.page,
+                  ...layoutTools.regionInputs(j.page, scale, true),
                 },
                 settings.ocrEngine,
                 settings.ocrFallback,
@@ -178,6 +228,8 @@ export class ComparisonEngine {
             }
           };
           try {
+            const preservedNative =
+              j.page.textSource === "native" ? j.page.boxes : [];
             let actualOCRScale = settings.ocrScale;
             let ocr = await recognize(settings.ocrScale);
             if (
@@ -194,24 +246,37 @@ export class ComparisonEngine {
             }
             j.page.ocrAttempted = true;
             j.page.ocr = ocr;
-            j.page.nativeText = j.page.text;
+            j.page.ocrScale = actualOCRScale;
+            j.page.nativeText ??= j.page.text;
             j.page.text = ocr.text;
             j.page.normalized = normalizeText(ocr.text);
             j.page.confidence = ocr.confidence * 100;
             j.page.textSource = ocr.text.trim() ? "ocr" : "unavailable";
-            j.page.boxes = ocr.lines.map((l) => ({
-              text: l.text,
-              x: Math.min(...l.box.map((p) => p[0])) / actualOCRScale,
-              y: Math.min(...l.box.map((p) => p[1])) / actualOCRScale,
-              width:
-                (Math.max(...l.box.map((p) => p[0])) -
-                  Math.min(...l.box.map((p) => p[0]))) /
-                actualOCRScale,
-              height:
-                (Math.max(...l.box.map((p) => p[1])) -
-                  Math.min(...l.box.map((p) => p[1]))) /
-                actualOCRScale,
-            }));
+            j.page.boxes = [
+              ...preservedNative,
+              ...ocr.lines.map((l, i) => ({
+                source: "ocr" as const,
+                confidence: l.confidence * 100,
+                id: `ocr-${j.page.page}-${i}`,
+                ocrLineIndex: i,
+                text: l.text,
+                x: Math.min(...l.box.map((p) => p[0])) / actualOCRScale,
+                y: Math.min(...l.box.map((p) => p[1])) / actualOCRScale,
+                width:
+                  (Math.max(...l.box.map((p) => p[0])) -
+                    Math.min(...l.box.map((p) => p[0]))) /
+                  actualOCRScale,
+                height:
+                  (Math.max(...l.box.map((p) => p[1])) -
+                    Math.min(...l.box.map((p) => p[1]))) /
+                  actualOCRScale,
+              })),
+            ].sort((a, b) => a.y - b.y || a.x - b.x);
+            j.page.text = j.page.boxes.map((b) => b.text).join("\n");
+            j.page.normalized = normalizeText(j.page.text);
+            j.page.bodyOCRIncomplete = !ocr.text.trim();
+            if (!ocr.text.trim() && preservedNative.length)
+              j.page.textSource = "native";
             if (
               ocr.experimental ||
               ocr.confidence * 100 < settings.ocrMinConfidence ||
@@ -223,6 +288,7 @@ export class ComparisonEngine {
           } catch (error) {
             this.abort.signal.throwIfAborted();
             j.page.ocrAttempted = true;
+            j.page.bodyOCRIncomplete = true;
             result.limitations.push(
               `OCR failed on page ${j.page.page}: ${error instanceof Error ? error.message : String(error)}. Text coverage remains unresolved.`,
             );
@@ -230,7 +296,10 @@ export class ComparisonEngine {
         }
         result.stages.push({
           name: "OCR",
-          state: jobs.some((j) => j.page.textSource === "unavailable")
+          state: jobs.some(
+            (j) =>
+              j.page.textSource === "unavailable" || j.page.bodyOCRIncomplete,
+          )
             ? "incomplete"
             : "complete",
           detail: `${jobs.length} pages required OCR; ${jobs.filter((j) => j.page.textSource === "unavailable").length} remain unavailable. Native text reliability uses explicit Thai/glyph and sparse-image checks; failed coverage remains unresolved.`,
@@ -251,6 +320,15 @@ export class ComparisonEngine {
         revised: result.revised.pages,
       });
       result.findings = result.logical.findings;
+      const { recheckEvidence } = await import("./localization/recheck");
+      await recheckEvidence(
+        result,
+        [a.document, b.document],
+        this.ocr,
+        this.worker,
+        this.abort.signal,
+        onProgress,
+      );
       result.limitations.push(...result.logical.limitations);
       result.stages.push({
         name: "Logical content alignment",

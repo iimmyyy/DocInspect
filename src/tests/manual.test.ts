@@ -64,6 +64,16 @@ it("manual correction invalidates prior equality and preserves displaced/reused 
     result.logical?.alignments[0].revisedIds,
   );
   expect(revised.findings[0].severity).toBe("Unknown");
+  const operations = revised.logical!.alignments[0].operations!.filter(
+    (o) => o.type !== "EQUAL",
+  );
+  expect(operations.some((o) => o.revisedText.includes("Warranty"))).toBe(true);
+  expect(operations.every((o) => o.reviewStatus === "NEEDS_REVIEW")).toBe(true);
+  expect(
+    revised.logical!.alignments[2].operations!.every(
+      (o) => !o.originalRegions.length,
+    ),
+  ).toBe(true);
   expect(
     parseResults(JSON.stringify(revised))[0].logical?.alignments,
   ).toHaveLength(3);
@@ -71,5 +81,32 @@ it("manual correction invalidates prior equality and preserves displaced/reused 
   invalid.logical!.alignments[0].revisedIds = ["unknown-node"];
   expect(() => parseResults(JSON.stringify(invalid))).toThrow(
     "Invalid content alignment references",
+  );
+  const malformed = structuredClone(revised);
+  malformed.schemaVersion = 3;
+  expect(parseResults(JSON.stringify(malformed))).toHaveLength(1);
+  malformed.logical!.alignments[0].operations![0].originalRegions = [
+    {
+      x: 0,
+      y: 0,
+      width: 1,
+      height: 1,
+      page: 1,
+      start: 0,
+      end: 1,
+      confidence: 1,
+      quality: "exact",
+      method: "pdf-glyph-metrics",
+      boxId: "invalid",
+      polygon: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [Number.NaN, 1],
+      ],
+    },
+  ];
+  expect(() => parseResults(JSON.stringify(malformed))).toThrow(
+    "Invalid localized difference evidence",
   );
 });

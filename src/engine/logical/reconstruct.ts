@@ -1,4 +1,5 @@
 import type { PageInfo, TextBox } from "../../types";
+import { sourceFlow } from "../localization/flow";
 import type { LogicalDocument, LogicalNode, SourceReference } from "./types";
 import {
   clauseStart,
@@ -189,16 +190,23 @@ export function reconstructDocument(
     excludedRegions: [],
     coverage: {
       totalPages: pages.length,
-      usablePages: pages.filter((p) => p.textSource !== "unavailable").length,
+      usablePages: pages.filter(
+        (p) => p.textSource !== "unavailable" || p.layout?.skipOCR,
+      ).length,
       missingPages: pages
-        .filter((p) => p.textSource === "unavailable")
+        .filter(
+          (p) =>
+            (p.textSource === "unavailable" && !p.layout?.skipOCR) ||
+            p.bodyOCRIncomplete,
+        )
         .map((p) => p.page),
       uncertainPages: pages
         .filter(
           (p) =>
             (p.confidence !== null && p.confidence < minimumConfidence) ||
             p.ocr?.experimental ||
-            p.ocr?.dropped.length,
+            p.ocr?.dropped.length ||
+            p.layout?.needsReview,
         )
         .map((p) => p.page),
     },
@@ -287,13 +295,18 @@ export function reconstructDocument(
     let offset = 0;
     span.sourceRefs = parts.map((box) => {
       const rawText = box?.text ?? line.text;
+      const found = line.text.indexOf(rawText, offset);
+      if (found >= 0) offset = found;
       const ref: SourceReference = {
         spanId: span.id,
         page: line.page.page,
         box,
         rawText,
-        confidence: line.page.confidence,
-        source: line.page.textSource,
+        confidence:
+          box?.source === "native"
+            ? null
+            : (box?.confidence ?? line.page.confidence),
+        source: box?.source ?? line.page.textSource,
         offsetStart: offset,
         offsetEnd: offset + rawText.length,
       };
@@ -477,6 +490,11 @@ export function reconstructDocument(
       flow = joinFlow(flow, text);
     }
     n.normalizedText = normalizeFlow(flow);
+    if (model.unitIds.includes(n.id)) {
+      const sourced = sourceFlow(spans, n.kind === "clause");
+      n.normalizedText = sourced.text;
+      n.textMap = sourced.map;
+    }
     n.fingerprint = fingerprint(n.normalizedText);
   }
   // Parent clauses contain their own body only; child clauses remain independent units.

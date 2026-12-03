@@ -31,7 +31,7 @@ export const listHistory = () =>
     .toArray()
     .then((items) => items.map(migrateResult));
 export function migrateResult(value: ComparisonResult): ComparisonResult {
-  if (value.schemaVersion === 2) return value;
+  if (value.schemaVersion === 2 || value.schemaVersion === 3) return value;
   return {
     ...value,
     schemaVersion: 2,
@@ -86,7 +86,7 @@ export function parseResults(json: string): ComparisonResult[] {
     if (!value || typeof value !== "object") throw new Error("Invalid result");
     const v = value as Partial<ComparisonResult>;
     if (
-      ![1, 2].includes(v.schemaVersion ?? 0) ||
+      ![1, 2, 3].includes(v.schemaVersion ?? 0) ||
       typeof v.id !== "string" ||
       !v.settings ||
       !Array.isArray(v.findings) ||
@@ -114,7 +114,7 @@ export function parseResults(json: string): ComparisonResult[] {
         v.binary.original.size !== v.binary.revised.size)
     )
       throw new Error("Inconsistent binary identity claim in imported result.");
-    if (v.schemaVersion === 2 && v.logical) {
+    if ((v.schemaVersion === 2 || v.schemaVersion === 3) && v.logical) {
       const l = v.logical;
       if (
         !Array.isArray(l.alignments) ||
@@ -163,6 +163,55 @@ export function parseResults(json: string): ComparisonResult[] {
           !Array.isArray(e.diffs.words)
         )
           throw new Error("Invalid content alignment references.");
+        if (v.schemaVersion === 3) {
+          const validQuad = (p: unknown) =>
+            Array.isArray(p) &&
+            p.length === 4 &&
+            p.every(
+              (q) =>
+                Array.isArray(q) && q.length === 2 && q.every(Number.isFinite),
+            );
+          if (
+            !Array.isArray(e.operations) ||
+            e.operations.some(
+              (o) =>
+                !o ||
+                typeof o.id !== "string" ||
+                o.alignmentId !== e.id ||
+                !["INSERT", "DELETE", "REPLACE", "EQUAL"].includes(o.type) ||
+                typeof o.originalText !== "string" ||
+                typeof o.revisedText !== "string" ||
+                !Array.isArray(o.ocrUncertainty) ||
+                !Array.isArray(o.originalSources) ||
+                !Array.isArray(o.revisedSources) ||
+                !Array.isArray(o.originalPages) ||
+                !Array.isArray(o.revisedPages) ||
+                !Array.isArray(o.originalRegions) ||
+                !Array.isArray(o.revisedRegions) ||
+                [...o.originalRegions, ...o.revisedRegions].some(
+                  (r) =>
+                    !r ||
+                    !validQuad(r.polygon) ||
+                    ![
+                      r.x,
+                      r.y,
+                      r.width,
+                      r.height,
+                      r.start,
+                      r.end,
+                      r.page,
+                      r.confidence,
+                    ].every(Number.isFinite) ||
+                    r.width < 0 ||
+                    r.height < 0 ||
+                    r.start > r.end,
+                ) ||
+                (o.type === "EQUAL" &&
+                  (o.originalRegions.length || o.revisedRegions.length)),
+            )
+          )
+            throw new Error("Invalid localized difference evidence.");
+        }
       }
     }
   }

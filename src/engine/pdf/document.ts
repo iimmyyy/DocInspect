@@ -10,6 +10,7 @@ import {
 import pdfWorkerURL from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { normalizeText } from "../text/diff";
 import { assessText } from "./reliability";
+import { nativeEvidence } from "../localization/native";
 import { fingerprint as textFingerprint } from "../logical/normalize";
 import type { DocumentInfo, PageInfo, Progress, TextBox } from "../../types";
 GlobalWorkerOptions.workerSrc = pdfWorkerURL;
@@ -156,6 +157,9 @@ export async function extractPDF(
         xs = corners.map((p) => p[0]),
         ys = corners.map((p) => p[1]);
       boxes.push({
+        id: `native-${n}-${boxes.length}`,
+        source: "native",
+        confidence: null,
         text: item.str,
         x: Math.min(...xs),
         y: Math.min(...ys),
@@ -163,6 +167,7 @@ export async function extractPDF(
         height: Math.max(...ys) - Math.min(...ys),
       });
     }
+    const native = await nativeEvidence(page, boxes);
     const reliability = assessText(text),
       annotations = await page.getAnnotations(),
       sigs = annotations.filter(
@@ -170,6 +175,18 @@ export async function extractPDF(
           a.fieldType === "Sig" ||
           (a.annotationType === AnnotationType.WIDGET && a.fieldType === "Sig"),
       ).length;
+    const nativeMapped = Object.values(native.localizations)
+      .flat()
+      .reduce((n, l) => n + l.text.replace(/\s/g, "").length, 0);
+    if (
+      !reliability.usable &&
+      !native.images.length &&
+      reliability.reasons.every((r) => r.startsWith("Fewer than 12")) &&
+      nativeMapped >= text.replace(/\s/g, "").length * 0.9
+    ) {
+      reliability.usable = true;
+      reliability.reasons = [];
+    }
     // A small valid caption/header over an image can be an incomplete text layer.
     // Presence of any valid text alone does not exempt an image-heavy page from OCR.
     if (reliability.usable && text.trim().length < 220) {
@@ -227,6 +244,16 @@ export async function extractPDF(
       textReliability: reliability,
       confidence: null,
       boxes,
+      localizations: native.localizations,
+      nativeGlyphsReliable:
+        reliability.usable ||
+        (nativeMapped > 0 &&
+          nativeMapped >= text.replace(/\s/g, "").length * 0.9 &&
+          reliability.reasons.every(
+            (r) => r.startsWith("Fewer") || r.startsWith("Sparse native"),
+          )),
+      imageBounds: native.images,
+      localizationIssues: native.issues,
       fingerprint,
       perceptualHash,
       annotations: annotations.length,

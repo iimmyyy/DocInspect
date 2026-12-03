@@ -41,6 +41,7 @@ import {
   type Mat,
 } from "./vision";
 import { readingOrder } from "./order";
+import { ctcLocations, forceAlignCTC } from "../../localization/ctc";
 type Page = {
   boxes: Quad[];
   readings: Reading[];
@@ -312,8 +313,8 @@ export class OpenThaiProvider implements OCRProvider {
         const p = await this.run(model, batch, [idx.length, 3, 48, W]),
           T = p.dims[1],
           C = p.dims[2];
-        for (let n = 0; n < idx.length; n++)
-          out[idx[n]] = decodeCTC(
+        for (let n = 0; n < idx.length; n++) {
+          const reading = decodeCTC(
             p.data.subarray(n * T * C, (n + 1) * T * C),
             T,
             C,
@@ -321,6 +322,21 @@ export class OpenThaiProvider implements OCRProvider {
             W / T,
             widths[n],
           );
+          const aligned = forceAlignCTC(
+            p.data.subarray(n * T * C, (n + 1) * T * C),
+            T,
+            C,
+            this.chars,
+            reading.text,
+            W / T,
+            widths[n],
+          );
+          out[idx[n]] = {
+            ...reading,
+            chars: aligned ?? reading.chars,
+            alignmentMethod: aligned ? "ctc-viterbi" : "ctc-runs",
+          };
+        }
       }
       return out;
     } finally {
@@ -811,6 +827,14 @@ export class OpenThaiProvider implements OCRProvider {
             }
           }
           const line: OCRLine = {
+            page: input.page,
+            localization: ctcLocations(
+              r.text,
+              text,
+              r.chars,
+              transform(back, page.boxes[i]),
+              r.alignmentMethod,
+            ),
             text,
             rawText: r.text,
             confidence: Math.round(r.confidence * 10000) / 10000,

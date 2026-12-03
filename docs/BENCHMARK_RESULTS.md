@@ -1,6 +1,6 @@
 # Actual OCR benchmark results
 
-These are isolated-engine measurements. The later pagination-independent complete-pipeline runs, source-region counts and cache validation are recorded separately in [PAGINATION_REFACTOR.md](PAGINATION_REFACTOR.md). Their timing and memory scopes must not be conflated.
+These are historical v0.2 isolated-engine measurements. Later pagination-independent runs are in [PAGINATION_REFACTOR.md](PAGINATION_REFACTOR.md); v0.3 body-only/localization validation is in [BODY_LOCALIZATION.md](BODY_LOCALIZATION.md). Their timing, image/crop inputs and memory scopes must not be conflated.
 
 Run date: 2026-12-02 (Asia/Bangkok). Host: Windows, Node 24. Browser: **Chromium 159.0.8154.6**, headless, WASM execution provider, one OCR worker per engine. Each engine ran in a separate browser session with reused inference sessions. Source render scale: 1.5 (108 DPI). This is an initial single-run benchmark, not a statistical performance study.
 
@@ -57,4 +57,4 @@ Private inspection JSON, OCR text/boxes, source-image hashes, images, and candid
 
 ## Release decision
 
-**Keep Tesseract as the default/fallback and OpenThai as manually selectable experimental.** Browser execution works, but representative human-ground-truth accuracy, official Python parity, and wider browser/memory testing remain required before changing that default.
+The original v0.2 recommendation was to keep Tesseract as default/fallback. The explicit v0.3 request superseded that default: OpenThai is now primary and Tesseract remains selectable/optional fallback. Browser execution works, but representative human-ground-truth accuracy and official Python parity remain unverified. The default change is not an accuracy certification.

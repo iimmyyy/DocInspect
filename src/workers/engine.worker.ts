@@ -4,6 +4,8 @@ import { comparePixels, differenceMask } from "../engine/visual/pixels";
 import { analyzeClauses } from "../engine/clauses/parse";
 import { textDiff } from "../engine/text/diff";
 import { compareLogical } from "../engine/logical/align";
+import { analyzeLayout } from "../engine/layout/analyze";
+import { localizedDifferences } from "../engine/localization/differences";
 import type { WorkerRequest, WorkerResponse } from "../types";
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const { id, task } = event.data;
@@ -11,8 +13,28 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   try {
     let value: unknown;
     switch (task.kind) {
+      case "differences":
+        value = task.logical.alignments.map((e) => ({
+          id: e.id,
+          operations: localizedDifferences(
+            task.logical.original,
+            task.logical.revised,
+            e,
+            task.original,
+            task.revised,
+          ),
+          sourceText: e.sourceText,
+        }));
+        break;
+      case "layout":
+        value = analyzeLayout(task.input);
+        break;
       case "logical":
-        value = compareLogical(task.original, task.revised,task.minimumConfidence);
+        value = compareLogical(
+          task.original,
+          task.revised,
+          task.minimumConfidence,
+        );
         break;
       case "binary":
         value = await compareBinary(task.original, task.revised, (progress) =>

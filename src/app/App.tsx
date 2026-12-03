@@ -51,6 +51,12 @@ import {
 } from "../storage/history";
 import type { ReportFormat } from "../engine/reporting/export";
 import { AlignmentOverview } from "../features/comparison/AlignmentOverview";
+import type { LayoutOverride } from "../engine/layout/types";
+const BodyEditor = lazy(() =>
+  import("../features/document-viewer/BodyEditor").then((m) => ({
+    default: m.BodyEditor,
+  })),
+);
 const Viewer = lazy(() =>
     import("../features/document-viewer/Viewer").then((m) => ({
       default: m.Viewer,
@@ -121,9 +127,19 @@ const modes: {
 ];
 function readSettings(): Settings {
   try {
+    const saved = JSON.parse(
+      localStorage.getItem("docinspect-settings") ?? "{}",
+    );
     return {
       ...DEFAULT_SETTINGS,
-      ...JSON.parse(localStorage.getItem("docinspect-settings") ?? "{}"),
+      ...saved,
+      ...(saved.preferenceVersion !== 3
+        ? {
+            ocrEngine: "openthai",
+            processingScope: "body",
+            preferenceVersion: 3,
+          }
+        : {}),
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -151,6 +167,8 @@ export function App() {
     [selectedOnly, setSelectedOnly] = useState(false),
     [exporting, setExporting] = useState(false),
     [confirmClear, setConfirmClear] = useState(false);
+  const [layoutEdits, setLayoutEdits] = useState<LayoutOverride[]>([]),
+    [showLayout, setShowLayout] = useState(false);
   const engine = useRef<ComparisonEngine | null>(null),
     importInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -200,6 +218,7 @@ export function App() {
   async function compare() {
     if (!original || !revised || busy) return;
     setBusy(true);
+    setShowLayout(false);
     setMessage("");
     setResult(null);
     engine.current = new ComparisonEngine();
@@ -208,6 +227,7 @@ export function App() {
       revised,
       settings,
       setProgress,
+      { layoutOverrides: layoutEdits },
     );
     setResult(r);
     setInitialPair(0);
@@ -498,7 +518,11 @@ export function App() {
                     label="Baseline document"
                     description="ORIGINAL VERSION"
                     file={original}
-                    onFile={setOriginal}
+                    onFile={(file) => {
+                      setOriginal(file);
+                      setLayoutEdits([]);
+                      setShowLayout(false);
+                    }}
                     disabled={busy}
                   />
                   <button
@@ -509,6 +533,8 @@ export function App() {
                     onClick={() => {
                       setOriginal(revised);
                       setRevised(original);
+                      setLayoutEdits([]);
+                      setShowLayout(false);
                     }}
                   >
                     <ArrowLeftRight size={17} />
@@ -517,7 +543,11 @@ export function App() {
                     label="Revised document"
                     description="NEW VERSION"
                     file={revised}
-                    onFile={setRevised}
+                    onFile={(file) => {
+                      setRevised(file);
+                      setLayoutEdits([]);
+                      setShowLayout(false);
+                    }}
                     disabled={busy}
                   />
                 </div>
@@ -554,6 +584,35 @@ export function App() {
                 {settings.mode !== "quick" && (
                   <div className="ocr-options">
                     <label className="inline">
+                      Text scope{" "}
+                      <select
+                        aria-label="Text processing scope"
+                        value={settings.processingScope ?? "body"}
+                        disabled={busy}
+                        onChange={(e) =>
+                          setSettings({
+                            ...settings,
+                            processingScope: e.target.value as "body" | "all",
+                          })
+                        }
+                      >
+                        <option value="body">Body content only</option>
+                        <option value="all">
+                          All detected content (review)
+                        </option>
+                      </select>
+                    </label>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy || !original || !revised}
+                      onClick={() => setShowLayout(!showLayout)}
+                    >
+                      {showLayout
+                        ? "Close body preview"
+                        : "Review body regions"}
+                    </Button>
+                    <label className="inline">
                       OCR engine
                       <select
                         aria-label="Comparison OCR engine"
@@ -575,9 +634,19 @@ export function App() {
                       </select>
                     </label>
                     <span className="small muted">
-                      Only pages with unreliable or missing text require OCR.
+                      Reliable native text is retained; OCR reads included body
+                      regions only.
                     </span>
                   </div>
+                )}
+                {showLayout && original && revised && !busy && (
+                  <Suspense fallback={<p>Loading local body preview…</p>}>
+                    <BodyEditor
+                      files={[original, revised]}
+                      edits={layoutEdits}
+                      onChange={setLayoutEdits}
+                    />
+                  </Suspense>
                 )}
                 {Math.max(original?.size ?? 0, revised?.size ?? 0) >
                   50 * 1024 * 1024 && (
@@ -940,6 +1009,7 @@ export function App() {
                 initialPair={initialPair}
                 initialAlignment={initialAlignment}
                 initialView={initialView}
+                onChange={updateResult}
               />
             </Suspense>
           )}
@@ -998,8 +1068,8 @@ export function App() {
                     if (f)
                       void (async () => {
                         try {
-                          if (f.size > 50 * 1024 * 1024)
-                            throw new Error("Import exceeds 50 MiB");
+                          if (f.size > 200 * 1024 * 1024)
+                            throw new Error("Import exceeds 200 MiB");
                           const imported = parseResults(await f.text());
                           for (const r of imported)
                             await saveHistory({
@@ -1269,7 +1339,7 @@ export function App() {
                 ],
                 [
                   "4. Read native text or run local OCR",
-                  "Standard and Deep modes check native text, run local OCR when needed, then align content across the whole document. Page shifts and pixel changes are separate evidence. Tesseract remains the default until OpenThai parity and accuracy gates pass. OCR numbers, units, Thai numerals and clause IDs require review.",
+                  "Standard and Deep modes analyze body regions, retain reliable native glyphs, and use primary OpenThai OCR where needed. Tesseract fallback is optional. Word/grapheme differences are linked across pages; uncertain OCR or positions remain reviewable and equal text is never highlighted.",
                 ],
                 [
                   "5. Review TOR requirements",

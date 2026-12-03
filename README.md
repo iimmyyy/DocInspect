@@ -2,9 +2,9 @@
 
 A browser-only PDF/TOR comparison MVP. Actual bytes are verified first; PDF structure, visual evidence, Thai/English text, OCR, clauses, and deterministic requirement rules follow only when needed. No backend, remote database, paid API, or document upload is used.
 
-**Version 0.2 uses pagination-independent logical content alignment by default.** Standard and Deep comparisons reconstruct reliable native/OCR text across both documents before matching sections, clauses and paragraphs. Reflow/movement/renumbering are separate from body changes; visual/layout and annotations remain independent evidence. The content viewer links source regions across different page numbers and multi-page clauses. See [implementation and actual TOR validation](docs/PAGINATION_REFACTOR.md).
+**Version 0.3 compares body content by default and paints localized text changes.** Lightweight layout analysis precedes OCR; titles, requirements and tables are retained while detected artwork, signatures and running margins are excluded. The existing pagination-independent graph/alignment remains in use. Baseline deletions/replacements are red, revised insertions/replacements yellow, and equal text has no highlight. Source-fragment rectangles are an explicit debug option. See [implementation, browser screenshots and actual TOR validation](docs/BODY_LOCALIZATION.md).
 
-**OpenThai 2.2.1 has a working WASM browser proof of concept and is manually selectable. Tesseract remains the default/fallback until official Python parity and verified real-corpus accuracy gates pass.** See [OCR architecture](docs/OCR_ARCHITECTURE.md), [actual benchmark results](docs/BENCHMARK_RESULTS.md), and [limitations](docs/LIMITATIONS.md).
+**OpenThai 2.2.1 is primary; Tesseract remains selectable and an optional fallback.** This follows the requested v0.3 default. The browser port remains experimental: official Python parity and manually verified real-corpus accuracy are still unestablished. Reliable native PDF text is preferred to either OCR provider. See [OCR architecture](docs/OCR_ARCHITECTURE.md), [actual benchmark results](docs/BENCHMARK_RESULTS.md), and [limitations](docs/LIMITATIONS.md).
 
 ## Run locally
 
@@ -36,17 +36,16 @@ The installed browser can be reused; browser installation is needed only once. T
 
 Production output is `dist/`. No server process is part of the application.
 
-Private pagination validation against the existing local corpus:
+Private body/localization validation against the existing local corpus:
 
 ```sh
 npm run build
 node scripts/serve-dist.mjs
 # In another terminal:
-node scripts/validate-pagination.mjs
-node scripts/validate-annotation-pagination.mjs
+node scripts/validate-body-localization.mjs
 ```
 
-These tests use the static loopback preview on port 5174. Keep it running without rebuilding during a benchmark. Real findings remain unverified candidates; no accuracy score is calculated without approved ground truth. Version 1 history records are explicitly labeled legacy rather than reinterpreted as new logical results.
+These tests use the static loopback preview on port 5174. Keep it running without rebuilding during a benchmark. Source PDFs, JSON results and rendered browser screenshots remain in gitignored private directories. Real findings remain unverified candidates; no accuracy score is calculated without approved ground truth. New reports use schema 3; older archives remain readable and require a rerun for localized evidence.
 
 ## Cloudflare Pages
 
@@ -62,7 +61,7 @@ The `prebuild` lifecycle verifies/downloads the pinned public models and prepare
 
 ## OCR and private benchmarks
 
-The OCR validation lab runs the selected engine directly without fallback, displays engine/version/confidence/time, and exports full line-box evidence. OpenThai sessions use ONNX Runtime Web 1.23.2, single-thread WASM. WebGPU is disabled until validated.
+The OCR validation lab runs the selected engine directly without fallback, displays engine/version/confidence/time, and exports line boxes plus measured localization evidence. OpenThai sessions use ONNX Runtime Web 1.23.2, single-thread WASM. WebGPU is disabled until validated. “Review body regions” previews the original PDF and allows body/include/exclude rectangles and individual region decisions. Overrides bind to the file hash and are exported with the result.
 
 ```sh
 node scripts/benchmark.mjs synthetic

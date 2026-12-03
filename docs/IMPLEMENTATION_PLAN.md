@@ -1,6 +1,6 @@
 # DocInspect implementation plan
 
-Historical MVP implementation record. Current schema-2 behavior and measured pagination-independent validation are in [ARCHITECTURE.md](ARCHITECTURE.md) and [PAGINATION_REFACTOR.md](PAGINATION_REFACTOR.md).
+Historical MVP implementation record. Current schema-3 body segmentation/localization is in [BODY_LOCALIZATION.md](BODY_LOCALIZATION.md), architecture in [ARCHITECTURE.md](ARCHITECTURE.md), and historical pagination measurements in [PAGINATION_REFACTOR.md](PAGINATION_REFACTOR.md).
 
 The workspace was empty on 2026-12-02. The target is a static React application with no application server and no document network requests.
 

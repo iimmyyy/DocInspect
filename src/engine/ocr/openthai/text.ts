@@ -95,6 +95,7 @@ export function dropReason(
 }
 export type CharPosition = [string, number, number, number];
 export interface Reading {
+  alignmentMethod?: "ctc-runs" | "ctc-viterbi";
   text: string;
   confidence: number;
   chars: CharPosition[] | null;
